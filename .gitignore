@@ -183,3 +183,7 @@ Thumbs.db
 
 # Thesis drafts (kept local until defense)
 docs/*.docx
+
+
+# MediaPipe runtime (copied from node_modules by client/scripts/copy-wasm.js)
+client/public/mediapipe/
