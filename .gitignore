@@ -147,3 +147,39 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+
+# ---------- Project-specific ----------
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Local database (contains face embeddings)
+*.sqlite
+*.sqlite3
+*.db
+
+# Volunteer data and raw recordings: NEVER commit these
+data/
+recordings/
+evaluation/raw/
+*.webm
+*.mp4
+*.wav
+
+# Evaluation outputs that can be regenerated
+evaluation/results/*.csv
+
+# Python
+__pycache__/
+.venv/
+*.ipynb_checkpoints
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Thesis drafts (kept local until defense)
+docs/*.docx
