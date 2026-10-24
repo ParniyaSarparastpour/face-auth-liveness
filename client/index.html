@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Face Auth Liveness</title>
+  </head>
+  <body>
+    <main class="layout">
+      <section class="stage">
+        <div class="video-wrap">
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
+        <p id="status" class="status">Starting…</p>
+      </section>
+
+      <aside class="panel">
+        <h2>Input quality</h2>
+        <ul id="checks" class="checks"></ul>
+
+        <h2>Aligned face</h2>
+        <canvas id="aligned" width="160" height="160"></canvas>
+
+        <h2>Performance</h2>
+        <table id="perf" class="perf"></table>
+      </aside>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "face-auth-liveness-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser client for face authentication with liveness detection",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "copy-wasm": "node scripts/copy-wasm.js",
+    "predev": "npm run copy-wasm",
+    "dev": "vite",
+    "prebuild": "npm run copy-wasm",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.1.1"
+  },
+  "devDependencies": {
+    "vite": "^8.3.5"
+  }
+}
