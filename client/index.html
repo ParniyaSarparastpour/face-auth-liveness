@@ -16,6 +16,20 @@
       </section>
 
       <aside class="panel">
+                  <h2>Authentication</h2>
+                  <form id="auth-form" class="auth">
+                    <input id="user-id" type="text" placeholder="User ID (e.g. sara_01)" autocomplete="off" />
+                    <label class="consent">
+                      <input id="consent" type="checkbox" />
+                      I agree that a numerical face template (not my photo) is stored for this research project.
+                    </label>
+                    <div class="buttons">
+                      <button type="button" id="enroll-btn">Enroll</button>
+                      <button type="button" id="verify-btn">Verify</button>
+                      <button type="button" id="delete-btn" class="secondary">Delete</button>
+                    </div>
+                    <p id="auth-result" class="auth-result"></p>
+                  </form>
         <h2>Input quality</h2>
         <ul id="checks" class="checks"></ul>
 
