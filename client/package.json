@@ -6,15 +6,17 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "copy-wasm": "node scripts/copy-wasm.js",
-    "predev": "npm run copy-wasm",
+    "copy-assets": "node scripts/copy-assets.js",
+    "predev": "npm run copy-assets",
     "dev": "vite",
-    "prebuild": "npm run copy-wasm",
+    "prebuild": "npm run copy-assets",
     "build": "vite build",
     "preview": "vite preview"
   },
+  
   "dependencies": {
-    "@mediapipe/tasks-vision": "^1.1.1"
+    "@mediapipe/tasks-vision": "^1.1.1",
+    "@vladmandic/face-api": "^1.7.15"
   },
   "devDependencies": {
     "vite": "^8.3.5"
