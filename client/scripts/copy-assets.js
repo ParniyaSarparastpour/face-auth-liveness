@@ -1,0 +1,27 @@
+import { cpSync, existsSync } from 'node:fs';
+
+const assets = [
+
+  {
+    source: 'node_modules/@mediapipe/tasks-vision/wasm',
+    target: 'public/mediapipe/wasm',
+  },
+
+  {
+    source: 'node_modules/@vladmandic/face-api/model/face_recognition_model-weights_manifest.json',
+    target: 'public/face-api/face_recognition_model-weights_manifest.json',
+  },
+  {
+    source: 'node_modules/@vladmandic/face-api/model/face_recognition_model.bin',
+    target: 'public/face-api/face_recognition_model.bin',
+  },
+];
+
+for (const { source, target } of assets) {
+  if (!existsSync(source)) {
+    console.error(`Missing ${source}. Run "npm install" first.`);
+    process.exit(1);
+  }
+  cpSync(source, target, { recursive: true });
+  console.log(`Copied ${source} -> ${target}`);
+}
