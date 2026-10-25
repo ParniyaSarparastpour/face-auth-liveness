@@ -2,7 +2,7 @@ export const PORT = 3000;
 export const DB_PATH = 'data/face-auth.db';
 
 
-export const MATCH_THRESHOLD = 0.6;
+export const MATCH_THRESHOLD = 0.4;
 
 export const EMBEDDING_SIZE = 128;
 
