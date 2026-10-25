@@ -4,9 +4,12 @@ import { createFaceLandmarker } from './detection/faceLandmarker.js';
 import { faceBox, eyeCenters, headPose } from './detection/geometry.js';
 import { alignFace, ALIGNED_SIZE } from './detection/align.js';
 import { measureImage, checkQuality } from './detection/quality.js';
+import { loadEmbedder, computeEmbedding } from './recognition/embedder.js';
+import { EmbeddingSampler } from './recognition/sampler.js';
 import { PerfMonitor } from './evaluation/perfMonitor.js';
 import { createOverlay, drawFaces } from './ui/overlay.js';
 import { renderChecks, renderPerf } from './ui/panel.js';
+import { setupAuthPanel } from './ui/authPanel.js';
 
 const video = document.querySelector('#video');
 const statusText = document.querySelector('#status');
@@ -17,15 +20,23 @@ const overlay = createOverlay(document.querySelector('#overlay'));
 const perf = new PerfMonitor();
 
 
+const sampler = new EmbeddingSampler(async (canvas) => {
+  const start = performance.now();
+  const embedding = await computeEmbedding(canvas);
+  perf.record('embedding', performance.now() - start);
+  return embedding;
+});
+
+
 const PANEL_INTERVAL_MS = 200;
 let lastPanelUpdate = 0;
 let lastVideoTime = -1;
 let landmarker;
 
 async function main() {
-  statusText.textContent = 'Loading model and camera…';
+  statusText.textContent = 'Loading models and camera…';
   try {
-    [landmarker] = await Promise.all([createFaceLandmarker(), startCamera(video)]);
+    [landmarker] = await Promise.all([createFaceLandmarker(), startCamera(video), loadEmbedder()]);
   } catch (error) {
     statusText.textContent = `Error: ${error.message}`;
     console.error(error);
@@ -33,6 +44,7 @@ async function main() {
   }
   overlay.canvas.width = video.videoWidth;
   overlay.canvas.height = video.videoHeight;
+  setupAuthPanel(sampler);
   requestAnimationFrame(loop);
 }
 
@@ -52,7 +64,7 @@ function processFrame() {
   const width = video.videoWidth;
   const height = video.videoHeight;
 
-
+  
   const result = perf.time('detection', () => landmarker.detectForVideo(video, frameStart));
   const faces = result.faceLandmarks;
   const boxes = faces.map((landmarks) => faceBox(landmarks, width, height));
@@ -63,10 +75,10 @@ function processFrame() {
     measures.faceRatio = boxes[0].width / width;
     measures.pose = headPose(result.facialTransformationMatrixes[0]);
 
- 
+
     perf.time('alignment', () => alignFace(video, eyeCenters(landmarks, width, height), alignedCtx));
 
-    
+   
     const image = perf.time('quality', () =>
       measureImage(alignedCtx.getImageData(0, 0, ALIGNED_SIZE, ALIGNED_SIZE)),
     );
@@ -76,6 +88,9 @@ function processFrame() {
   }
 
   const report = checkQuality(measures);
+
+
+  sampler.offer(alignedCtx.canvas, report.ok);
 
 
   perf.time('drawing', () => drawFaces(overlay, faces, boxes, report.ok));

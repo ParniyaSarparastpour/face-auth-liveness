@@ -54,7 +54,7 @@ body {
 }
 
 .panel {
-  width: 300px;
+  width: 320px;
   background: var(--panel);
   border-radius: 12px;
   padding: 16px;
@@ -107,4 +107,61 @@ body {
 .perf td:last-child {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.auth {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth input[type='text'] {
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--muted);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.consent {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.buttons button {
+  flex: 1;
+  padding: 8px;
+  border: none;
+  border-radius: 6px;
+  background: #3b82f6;
+  color: white;
+  cursor: pointer;
+}
+
+.buttons button.secondary {
+  background: #475569;
+}
+
+.buttons button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.auth-result {
+  min-height: 1.2em;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.auth-result.ok {
+  color: var(--ok);
+}
+
+.auth-result.bad {
+  color: var(--bad);
 }

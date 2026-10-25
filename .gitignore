@@ -187,3 +187,5 @@ docs/*.docx
 
 # MediaPipe runtime (copied from node_modules by client/scripts/copy-wasm.js)
 client/public/mediapipe/
+
+client/public/face-api
