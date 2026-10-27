@@ -8,3 +8,6 @@ export const EMBEDDING_SIZE = 128;
 
 export const ENROLL_SAMPLES = { min: 3, max: 10 };
 export const VERIFY_SAMPLES = { min: 1, max: 5 };
+
+
+export const LIVENESS_THRESHOLD = 0.5;

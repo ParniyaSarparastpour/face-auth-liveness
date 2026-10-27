@@ -30,6 +30,24 @@
                     </div>
                     <p id="auth-result" class="auth-result"></p>
                   </form>
+
+        <h2>Liveness</h2>
+        <p id="liveness" class="liveness">—</p>
+
+        <section id="collect" hidden>
+          <h2>Collect liveness data</h2>
+          <div class="buttons">
+            <select id="collect-label">
+              <option value="real">real</option>
+              <option value="print">print</option>
+              <option value="screen">screen</option>
+            </select>
+            <button type="button" id="record-btn">Record</button>
+            <button type="button" id="download-btn" class="secondary">Download</button>
+          </div>
+          <p id="collect-status" class="auth-result"></p>
+        </section>
+
         <h2>Input quality</h2>
         <ul id="checks" class="checks"></ul>
 

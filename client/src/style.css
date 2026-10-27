@@ -165,3 +165,25 @@ body {
 .auth-result.bad {
   color: var(--bad);
 }
+
+
+.liveness {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.liveness.ok {
+  color: var(--ok);
+}
+
+.liveness.bad {
+  color: var(--bad);
+}
+
+#collect-label {
+  flex: 1;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
