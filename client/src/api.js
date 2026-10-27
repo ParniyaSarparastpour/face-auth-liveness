@@ -16,7 +16,8 @@ async function request(method, path, body) {
 export const api = {
   enroll: (userId, embeddings, consent, passiveScore) =>
     request('POST', '/enroll', { userId, embeddings, consent, passiveScore }),
-  verify: (userId, embeddings, clientTimeMs, passiveScore) =>
-    request('POST', '/verify', { userId, embeddings, clientTimeMs, passiveScore }),
+  challenge: (userId) => request('POST', '/challenge', { userId }),
+  verify: (userId, embeddings, clientTimeMs, passiveScore, active) =>
+    request('POST', '/verify', { userId, embeddings, clientTimeMs, passiveScore, active }),
   deleteUser: (userId) => request('DELETE', `/users/${encodeURIComponent(userId)}`),
 };

@@ -9,6 +9,8 @@ import { EmbeddingSampler } from './recognition/sampler.js';
 import { extractPassiveFeatures } from './liveness/passive/features.js';
 import { loadPassiveModel, predictLiveness, RollingMean } from './liveness/passive/model.js';
 import { FeatureCollector } from './liveness/passive/collector.js';
+import { mouthAspectRatio } from './liveness/active/mouth.js';
+import { ActiveRecorder } from './liveness/active/recorder.js';
 import { PerfMonitor } from './evaluation/perfMonitor.js';
 import { createOverlay, drawFaces } from './ui/overlay.js';
 import { renderChecks, renderPerf, renderLiveness } from './ui/panel.js';
@@ -25,8 +27,9 @@ const overlay = createOverlay(document.querySelector('#overlay'));
 const perf = new PerfMonitor();
 const collector = new FeatureCollector();
 const passiveScore = new RollingMean(10);
+const activeRecorder = new ActiveRecorder();
 
-// Computes an embedding and records how long it took.
+
 const sampler = new EmbeddingSampler(async (canvas) => {
   const start = performance.now();
   const embedding = await computeEmbedding(canvas);
@@ -34,7 +37,7 @@ const sampler = new EmbeddingSampler(async (canvas) => {
   return embedding;
 });
 
-// Updating the page every frame is wasteful; refresh the panel 5 times a second.
+
 const PANEL_INTERVAL_MS = 200;
 let lastPanelUpdate = 0;
 let lastVideoTime = -1;
@@ -57,12 +60,12 @@ async function main() {
   }
   overlay.canvas.width = video.videoWidth;
   overlay.canvas.height = video.videoHeight;
-  setupAuthPanel(sampler, () => passiveScore.value);
+  setupAuthPanel(sampler, () => passiveScore.value, activeRecorder);
   setupCollectPanel(collector);
   requestAnimationFrame(loop);
 }
 
-// Runs once per screen refresh, but only processes new video frames.
+
 function loop() {
   if (video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
@@ -100,9 +103,13 @@ function processFrame() {
     // 4. Passive liveness: texture, frequency and colour features of the face.
     features = perf.time('liveness', () => extractPassiveFeatures(imageData));
     if (passiveModel) passiveScore.push(predictLiveness(passiveModel, features));
+
+    // Active liveness: mouth opening, recorded only during a reading challenge.
+    activeRecorder.offerMouth(frameStart, mouthAspectRatio(landmarks, width, height));
   } else {
     alignedCtx.clearRect(0, 0, ALIGNED_SIZE, ALIGNED_SIZE);
     passiveScore.clear();
+    activeRecorder.faceMissing();
   }
 
   const report = checkQuality(measures);
