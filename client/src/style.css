@@ -187,3 +187,25 @@ body {
   background: var(--bg);
   color: var(--text);
 }
+
+
+.challenge {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 18px;
+  text-align: center;
+}
+
+.challenge.digits {
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  font-variant-numeric: tabular-nums;
+}

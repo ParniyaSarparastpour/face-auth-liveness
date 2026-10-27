@@ -22,3 +22,23 @@ export function isValidEmbeddingList(list, { min, max }) {
 export function isValidScore(score) {
   return score === null || (Number.isFinite(score) && score >= 0 && score <= 1);
 }
+
+export function isValidActive(active, { stepMs, bins }) {
+  if (!active || typeof active !== 'object') return false;
+  const { challengeId, stepMs: step, revealIndex, mouth, audio } = active;
+  const isNumberList = (list, max) =>
+    Array.isArray(list) &&
+    list.length >= bins.min &&
+    list.length <= bins.max &&
+    list.every((x) => Number.isFinite(x) && x >= 0 && x <= max);
+  return (
+    typeof challengeId === 'string' &&
+    step === stepMs &&
+    isNumberList(mouth, 2) &&
+    isNumberList(audio, 1) &&
+    audio.length === mouth.length &&
+    Number.isInteger(revealIndex) &&
+    revealIndex >= 5 &&
+    revealIndex <= mouth.length - 20
+  );
+}

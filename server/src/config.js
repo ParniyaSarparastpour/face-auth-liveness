@@ -11,3 +11,18 @@ export const VERIFY_SAMPLES = { min: 1, max: 5 };
 
 
 export const LIVENESS_THRESHOLD = 0.5;
+
+
+export const CHALLENGE = { digits: 6, ttlMs: 20000 };
+
+
+export const LIP_SYNC = {
+  stepMs: 50,
+  bins: { min: 40, max: 400 }, 
+  maxLagMs: 200, 
+  noiseFactor: 3, 
+  minRms: 0.003, 
+  minSpeechRatio: 0.2, 
+  minMouthMotion: 0.02, 
+  minCorrelation: 0.35,
+};
