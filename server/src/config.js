@@ -24,5 +24,5 @@ export const LIP_SYNC = {
   minRms: 0.003, 
   minSpeechRatio: 0.2, 
   minMouthMotion: 0.02, 
-  minCorrelation: 0.45,
+  minCorrelation: 0.35,
 };
