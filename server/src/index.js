@@ -1,15 +1,16 @@
 import express from 'express';
-import { PORT, MATCH_THRESHOLD, ENROLL_SAMPLES, VERIFY_SAMPLES } from './config.js';
+import {
+  PORT, MATCH_THRESHOLD, LIVENESS_THRESHOLD, ENROLL_SAMPLES, VERIFY_SAMPLES,
+} from './config.js';
 import { saveUser, getTemplate, listUsers, deleteUser, logAttempt, listAttempts } from './db.js';
 import { euclideanDistance, cosineDistance, meanVector } from './matching.js';
-import { isValidUserId, isValidEmbeddingList } from './validation.js';
+import { isValidUserId, isValidEmbeddingList, isValidScore } from './validation.js';
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
 
-
 app.post('/api/enroll', (req, res) => {
-  const { userId, embeddings, consent } = req.body ?? {};
+  const { userId, embeddings, consent, passiveScore = null } = req.body ?? {};
   if (consent !== true) {
     return res.status(400).json({ error: 'Consent is required to store face data.' });
   }
@@ -19,13 +20,28 @@ app.post('/api/enroll', (req, res) => {
   if (!isValidEmbeddingList(embeddings, ENROLL_SAMPLES)) {
     return res.status(400).json({ error: 'Invalid embeddings.' });
   }
+
+  if (passiveScore === null) {
+    return res.status(400).json({ error: 'Liveness model not loaded; cannot enroll.' });
+  }
+  if (!isValidScore(passiveScore)) {
+    return res.status(400).json({ error: 'Invalid liveness score.' });
+  }
+  if (passiveScore < LIVENESS_THRESHOLD) {
+    return res.status(403).json({ error: 'Presentation attack suspected; enrollment refused.' });
+  }
   saveUser(userId, meanVector(embeddings), embeddings.length);
   res.status(201).json({ userId, samples: embeddings.length });
 });
 
+
 app.post('/api/verify', (req, res) => {
-  const { userId, embeddings, clientTimeMs } = req.body ?? {};
-  if (!isValidUserId(userId) || !isValidEmbeddingList(embeddings, VERIFY_SAMPLES)) {
+  const { userId, embeddings, clientTimeMs, passiveScore = null } = req.body ?? {};
+  if (
+    !isValidUserId(userId) ||
+    !isValidEmbeddingList(embeddings, VERIFY_SAMPLES) ||
+    !isValidScore(passiveScore)
+  ) {
     return res.status(400).json({ error: 'Invalid request.' });
   }
   const template = getTemplate(userId);
@@ -35,15 +51,23 @@ app.post('/api/verify', (req, res) => {
 
   const probe = meanVector(embeddings);
   const distance = euclideanDistance(probe, template);
-  const accepted = distance <= MATCH_THRESHOLD;
-  logAttempt({ userId, distance, threshold: MATCH_THRESHOLD, accepted, clientTimeMs });
+  const matched = distance <= MATCH_THRESHOLD;
+  const live = passiveScore !== null && passiveScore >= LIVENESS_THRESHOLD;
+  const accepted = matched && live;
+  logAttempt({
+    userId, distance, threshold: MATCH_THRESHOLD, accepted, clientTimeMs, passiveScore, matched, live,
+  });
 
   res.json({
     userId,
     accepted,
+    matched,
+    live,
     distance,
     cosineDistance: cosineDistance(probe, template),
     threshold: MATCH_THRESHOLD,
+    passiveScore,
+    livenessThreshold: LIVENESS_THRESHOLD,
   });
 });
 
@@ -62,7 +86,6 @@ app.delete('/api/users/:userId', (req, res) => {
 app.get('/api/attempts', (req, res) => {
   res.json(listAttempts());
 });
-
 
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`API server running at http://localhost:${PORT}`);

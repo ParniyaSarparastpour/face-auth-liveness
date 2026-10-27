@@ -6,7 +6,8 @@ import { DB_PATH } from './config.js';
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const db = new DatabaseSync(DB_PATH);
 
-
+// users: one row per enrolled person, holding only the averaged embedding.
+// attempts: one row per verification, kept for the evaluation (FAR/FRR, latency).
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     user_id    TEXT PRIMARY KEY,
@@ -21,9 +22,18 @@ db.exec(`
     threshold      REAL NOT NULL,
     accepted       INTEGER NOT NULL,
     client_time_ms REAL,
+    passive_score  REAL,
+    matched        INTEGER,
+    live           INTEGER,
     created_at     TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
+
+
+const columns = db.prepare('PRAGMA table_info(attempts)').all().map((c) => c.name);
+for (const [name, type] of [['passive_score', 'REAL'], ['matched', 'INTEGER'], ['live', 'INTEGER']]) {
+  if (!columns.includes(name)) db.exec(`ALTER TABLE attempts ADD COLUMN ${name} ${type}`);
+}
 
 export function saveUser(userId, template, samples) {
   db.prepare(
@@ -47,11 +57,15 @@ export function deleteUser(userId) {
   return db.prepare('DELETE FROM users WHERE user_id = ?').run(userId).changes > 0;
 }
 
-export function logAttempt({ userId, distance, threshold, accepted, clientTimeMs }) {
+export function logAttempt({ userId, distance, threshold, accepted, clientTimeMs, passiveScore, matched, live }) {
   db.prepare(
-    `INSERT INTO attempts (user_id, distance, threshold, accepted, client_time_ms)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(userId, distance, threshold, accepted ? 1 : 0, clientTimeMs ?? null);
+    `INSERT INTO attempts
+       (user_id, distance, threshold, accepted, client_time_ms, passive_score, matched, live)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    userId, distance, threshold, accepted ? 1 : 0, clientTimeMs ?? null,
+    passiveScore ?? null, matched ? 1 : 0, live ? 1 : 0,
+  );
 }
 
 export function listAttempts() {

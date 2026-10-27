@@ -18,3 +18,7 @@ export function isValidEmbeddingList(list, { min, max }) {
     )
   );
 }
+
+export function isValidScore(score) {
+  return score === null || (Number.isFinite(score) && score >= 0 && score <= 1);
+}
