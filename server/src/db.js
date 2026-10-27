@@ -6,8 +6,7 @@ import { DB_PATH } from './config.js';
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const db = new DatabaseSync(DB_PATH);
 
-// users: one row per enrolled person, holding only the averaged embedding.
-// attempts: one row per verification, kept for the evaluation (FAR/FRR, latency).
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     user_id    TEXT PRIMARY KEY,
@@ -25,13 +24,24 @@ db.exec(`
     passive_score  REAL,
     matched        INTEGER,
     live           INTEGER,
+    active_live    INTEGER,
+    correlation    REAL,
+    lag_ms         REAL,
+    speech_ratio   REAL,
+    mouth_motion   REAL,
+    signals        TEXT,
     created_at     TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
 
 
+const NEW_COLUMNS = [
+  ['passive_score', 'REAL'], ['matched', 'INTEGER'], ['live', 'INTEGER'],
+  ['active_live', 'INTEGER'], ['correlation', 'REAL'], ['lag_ms', 'REAL'],
+  ['speech_ratio', 'REAL'], ['mouth_motion', 'REAL'], ['signals', 'TEXT'],
+];
 const columns = db.prepare('PRAGMA table_info(attempts)').all().map((c) => c.name);
-for (const [name, type] of [['passive_score', 'REAL'], ['matched', 'INTEGER'], ['live', 'INTEGER']]) {
+for (const [name, type] of NEW_COLUMNS) {
   if (!columns.includes(name)) db.exec(`ALTER TABLE attempts ADD COLUMN ${name} ${type}`);
 }
 
@@ -57,14 +67,21 @@ export function deleteUser(userId) {
   return db.prepare('DELETE FROM users WHERE user_id = ?').run(userId).changes > 0;
 }
 
-export function logAttempt({ userId, distance, threshold, accepted, clientTimeMs, passiveScore, matched, live }) {
+
+export function logAttempt({
+  userId, distance, threshold, accepted, clientTimeMs, passiveScore, matched, live, active, signals,
+}) {
   db.prepare(
     `INSERT INTO attempts
-       (user_id, distance, threshold, accepted, client_time_ms, passive_score, matched, live)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (user_id, distance, threshold, accepted, client_time_ms, passive_score, matched, live,
+        active_live, correlation, lag_ms, speech_ratio, mouth_motion, signals)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     userId, distance, threshold, accepted ? 1 : 0, clientTimeMs ?? null,
     passiveScore ?? null, matched ? 1 : 0, live ? 1 : 0,
+    active ? (active.live ? 1 : 0) : null, active?.correlation ?? null, active?.lagMs ?? null,
+    active?.speechRatio ?? null, active?.mouthMotion ?? null,
+    signals ? JSON.stringify(signals) : null,
   );
 }
 

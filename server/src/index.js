@@ -1,13 +1,16 @@
 import express from 'express';
 import {
-  PORT, MATCH_THRESHOLD, LIVENESS_THRESHOLD, ENROLL_SAMPLES, VERIFY_SAMPLES,
+  PORT, MATCH_THRESHOLD, LIVENESS_THRESHOLD, ENROLL_SAMPLES, VERIFY_SAMPLES, LIP_SYNC,
 } from './config.js';
 import { saveUser, getTemplate, listUsers, deleteUser, logAttempt, listAttempts } from './db.js';
 import { euclideanDistance, cosineDistance, meanVector } from './matching.js';
-import { isValidUserId, isValidEmbeddingList, isValidScore } from './validation.js';
+import { isValidUserId, isValidEmbeddingList, isValidScore, isValidActive } from './validation.js';
+import { createChallenge, useChallenge } from './challenges.js';
+import { analyzeLipSync } from './lipSync.js';
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
+
 
 app.post('/api/enroll', (req, res) => {
   const { userId, embeddings, consent, passiveScore = null } = req.body ?? {};
@@ -35,14 +38,32 @@ app.post('/api/enroll', (req, res) => {
 });
 
 
+app.post('/api/challenge', (req, res) => {
+  const { userId } = req.body ?? {};
+  if (!isValidUserId(userId)) {
+    return res.status(400).json({ error: 'Invalid request.' });
+  }
+  if (!getTemplate(userId)) {
+    return res.status(404).json({ error: 'User is not enrolled.' });
+  }
+  res.json(createChallenge(userId));
+});
+
+
 app.post('/api/verify', (req, res) => {
-  const { userId, embeddings, clientTimeMs, passiveScore = null } = req.body ?? {};
+  const { userId, embeddings, clientTimeMs, passiveScore = null, active } = req.body ?? {};
   if (
     !isValidUserId(userId) ||
     !isValidEmbeddingList(embeddings, VERIFY_SAMPLES) ||
-    !isValidScore(passiveScore)
+    !isValidScore(passiveScore) ||
+    !isValidActive(active, LIP_SYNC)
   ) {
     return res.status(400).json({ error: 'Invalid request.' });
+  }
+
+  const challengeError = useChallenge(active.challengeId, userId);
+  if (challengeError) {
+    return res.status(400).json({ error: `Reading challenge failed: ${challengeError}.` });
   }
   const template = getTemplate(userId);
   if (!template) {
@@ -51,11 +72,15 @@ app.post('/api/verify', (req, res) => {
 
   const probe = meanVector(embeddings);
   const distance = euclideanDistance(probe, template);
+
   const matched = distance <= MATCH_THRESHOLD;
   const live = passiveScore !== null && passiveScore >= LIVENESS_THRESHOLD;
-  const accepted = matched && live;
+  const lipSync = analyzeLipSync(active);
+  const accepted = matched && live && lipSync.live;
+  const { mouth, audio, revealIndex } = active;
   logAttempt({
     userId, distance, threshold: MATCH_THRESHOLD, accepted, clientTimeMs, passiveScore, matched, live,
+    active: lipSync, signals: { mouth, audio, revealIndex },
   });
 
   res.json({
@@ -68,6 +93,7 @@ app.post('/api/verify', (req, res) => {
     threshold: MATCH_THRESHOLD,
     passiveScore,
     livenessThreshold: LIVENESS_THRESHOLD,
+    active: lipSync,
   });
 });
 
@@ -86,6 +112,7 @@ app.delete('/api/users/:userId', (req, res) => {
 app.get('/api/attempts', (req, res) => {
   res.json(listAttempts());
 });
+
 
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`API server running at http://localhost:${PORT}`);
