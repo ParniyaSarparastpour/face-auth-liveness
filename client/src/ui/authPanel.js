@@ -1,5 +1,10 @@
 import { api } from '../api.js';
 import { runChallenge } from '../liveness/active/challenge.js';
+import { t, localDigits, onLanguageChange } from '../i18n.js';
+import { createPipeline } from './pipeline.js';
+import { EVAL_MODE } from './evalPanel.js';
+import { runHandChallenge } from '../liveness/active/handChallenge.js';
+import { supportsVoice } from '../support.js';
 
 const ENROLL_SAMPLES = 5;
 const VERIFY_SAMPLES = 3;
@@ -8,20 +13,46 @@ const USER_ID = /^[a-zA-Z0-9._-]{3,32}$/;
 
 
 const lowest = (scores) => (scores.includes(null) ? null : Math.min(...scores));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 
-export function setupAuthPanel(sampler, getPassiveScore, activeRecorder) {
+export function setupAuthPanel(app) {
   const userIdInput = document.querySelector('#user-id');
   const consentBox = document.querySelector('#consent');
   const buttons = document.querySelectorAll('#auth-form button');
   const result = document.querySelector('#auth-result');
   const challengeBox = document.querySelector('#challenge');
+  const pipeline = createPipeline(document.querySelector('#pipeline'));
 
-  const show = (text, kind = '') => {
-    result.textContent = text;
+  const methodPicker =
+    document.querySelector('#active-method');
+
+  const selectedMethod = () =>
+    methodPicker.querySelector(
+      'input[name="active-method"]:checked'
+    )?.value ?? 'voice';
+
+  pipeline.setMethod(selectedMethod());
+
+
+  // Messages are kept as functions, so they can be re-written in the other
+  // language when the user switches.
+  let lastMessage = () => '';
+  let lastKind = '';
+  const show = (message, kind = '') => {
+    lastMessage = typeof message === 'function' ? message : () => message;
+    lastKind = kind;
+    result.textContent = lastMessage();
     result.className = `auth-result ${kind}`;
   };
+  onLanguageChange(() => show(lastMessage, lastKind));
+  methodPicker.addEventListener('change', () => {
+  pipeline.setMethod(selectedMethod());
+  pipeline.reset();
+  show('');
+});
 
+  // Text on top of the video during the reading challenge.
   const display = {
     show(text, kind = '') {
       challengeBox.textContent = text;
@@ -33,97 +64,456 @@ export function setupAuthPanel(sampler, getPassiveScore, activeRecorder) {
     },
   };
 
- 
+  // Disables the buttons while an action runs and explains any error.
   const run = (action) => async () => {
     const userId = userIdInput.value.trim();
-    if (!USER_ID.test(userId)) {
-      return show('User ID must be 3-32 letters, digits, ".", "_" or "-".', 'bad');
-    }
+    if (!USER_ID.test(userId)) return show(() => t('msg.idRule'), 'bad');
     buttons.forEach((b) => (b.disabled = true));
+    methodPicker.disabled = true;
     try {
       await action(userId);
     } catch (error) {
-      show(error.message, 'bad');
+      console.error(error);
+      const known = error.code && t(`err.${error.code}`) !== `err.${error.code}`;
+      show(() => (known ? t(`err.${error.code}`) : error.message), 'bad');
     } finally {
       buttons.forEach((b) => (b.disabled = false));
+      methodPicker.disabled = false;
     }
   };
 
- 
+  // Stage 1: wait until every quality check is green (at most 20 s).
+  const waitForGoodFrame = async () => {
+    pipeline.set('quality', 'running');
+    const deadline = performance.now() + 20000;
+    while (!app.qualityOk()) {
+      if (performance.now() > deadline) {
+        pipeline.fail('quality');
+        throw Object.assign(new Error('Timed out.'), { code: 'timeout' });
+      }
+      await sleep(100);
+    }
+    pipeline.set('quality', 'done');
+  };
 
-  const capture = async (count, verb) => {
+  // Stage 2: takes `count` embeddings and, at each one, the passive liveness
+  // score. The face must look live during the whole capture, so we keep the
+  // LOWEST score; null if any score was missing.
+  const capture = async (count, messageKey) => {
+    pipeline.set('passive', 'running');
     const scores = [];
-    const embeddings = await sampler.collect(count, {
+    const embeddings = await app.sampler.collect(count, {
       onProgress: (done, total) => {
-        show(`${verb}: look at the camera… ${done}/${total}`);
-        if (done > 0) scores.push(getPassiveScore());
+        show(() => t(messageKey, { done: localDigits(done), total: localDigits(total) }));
+        if (done > 0) scores.push(app.passiveScore());
       },
     });
     return { embeddings, scores };
   };
 
+  // Stage 3: the reading challenge; every 250 ms also takes the passive score.
 
   const readChallenge = async (challenge) => {
-    const scores = [];
-    const timer = setInterval(() => scores.push(getPassiveScore()), 250);
+    pipeline.set('active', 'running');
+
+    const scores = [app.passiveScore()];
+
+    const timer = setInterval(
+      () => scores.push(app.passiveScore()),
+      250
+    );
+
     try {
-      const signals = await runChallenge(challenge, activeRecorder, display);
+      const signals =
+        challenge.method === 'hand'
+          ? await runHandChallenge(
+              challenge,
+              app.handRecorder,
+              display
+            )
+          : await runChallenge(
+              challenge,
+              app.activeRecorder,
+              display
+            );
+
+      scores.push(app.passiveScore());
+
       return { signals, scores };
+
+    } catch (error) {
+      pipeline.fail('active');
+
+      if (challenge.method === 'hand') {
+        error.code = 'hand_failed';
+      }
+
+      throw error;
+
     } finally {
       clearInterval(timer);
     }
   };
 
-  document.querySelector('#enroll-btn').addEventListener(
-    'click',
-    run(async (userId) => {
-      if (!consentBox.checked) return show('Please accept the consent box to enroll.', 'bad');
-      const { embeddings, scores } = await capture(ENROLL_SAMPLES, 'Enrolling');
-      await api.enroll(userId, embeddings, true, lowest(scores));
-      show(`Enrolled "${userId}" with ${embeddings.length} samples.`, 'ok');
-    }),
-  );
+
+  // Shows the server's verdict on every stage and one clear message.
+
+  const showVerdict = (userId, r, totalMs) => {
+    const { scores, failedStage } = r.decision;
+
+    const method = r.activeMethod
+      ?? r.active?.method
+      ?? 'voice';
+
+    pipeline.setMethod(method);
+
+    pipeline.set(
+      'passive',
+      scores.passive >= 0.5 ? 'done' : 'failed'
+    );
+
+    pipeline.set(
+      'active',
+      scores.active >= 0.5 ? 'done' : 'failed'
+    );
+
+    pipeline.set(
+      'match',
+      scores.face >= 0.5 ? 'done' : 'failed'
+    );
+
+    pipeline.set(
+      'decision',
+      r.accepted ? 'done' : 'failed'
+    );
+
+    const activeReason = method === 'hand'
+      ? 'reject.hand'
+      : ({
+          'no speech detected': 'reject.noSpeech',
+          'lips are not moving': 'reject.noLips',
+        }[r.active.reason] ?? 'reject.noSync');
+
+    const reasonKey = {
+      passive: 'reject.passive',
+      match: 'reject.match',
+      active: activeReason,
+    }[failedStage] ?? 'err.invalid_request';
+
+    const details = () => {
+      const common = {
+        d: localDigits(r.distance.toFixed(3)),
+
+        p: r.passiveScore === null
+          ? '—'
+          : localDigits(r.passiveScore.toFixed(2)),
+
+        ms: localDigits(Math.round(totalMs)),
+      };
+
+      if (method === 'hand') {
+        return t('msg.handDetails', {
+          ...common,
+          n: localDigits(r.active.target),
+          h: localDigits(
+            Math.round(r.active.holdMs)
+          ),
+        });
+      }
+
+      return t('msg.details', {
+        ...common,
+        r: Number.isFinite(r.active.correlation)
+          ? localDigits(
+              r.active.correlation.toFixed(2)
+            )
+          : '—',
+      });
+    };
+
+    show(
+      () =>
+        `${r.accepted
+          ? t('msg.accepted', { user: userId })
+          : t(reasonKey)}\n${details()}`,
+
+      r.accepted ? 'ok' : 'bad'
+    );
+  };
+
+
+// Enrollment: capture and store a new face template.
+document.querySelector('#enroll-btn').addEventListener(
+  'click',
+  run(async (userId) => {
+    if (!consentBox.checked) {
+      return show(() => t('msg.consent'), 'bad');
+    }
+
+    pipeline.reset();
+
+    await waitForGoodFrame();
+
+    const { embeddings, scores } = await capture(
+      ENROLL_SAMPLES,
+      'msg.enrolling'
+    );
+
+    pipeline.set('active', 'skipped');
+    pipeline.set('match', 'skipped');
+
+    try {
+      await api.enroll(
+        userId,
+        embeddings,
+        true,
+        lowest(scores)
+      );
+    } catch (error) {
+      pipeline.fail(
+        error.code === 'attack_suspected'
+          ? 'passive'
+          : 'decision'
+      );
+
+      throw error;
+    }
+
+    pipeline.set('passive', 'done');
+    pipeline.set('decision', 'done');
+
+    show(
+      () => t('msg.enrolled', {
+        user: userId,
+        n: localDigits(embeddings.length)
+      }),
+      'ok'
+    );
+  })
+);
+
 
   document.querySelector('#verify-btn').addEventListener(
     'click',
     run(async (userId) => {
+      const method = selectedMethod();
+
+      pipeline.setMethod(method);
+      pipeline.reset();
+
       const start = performance.now();
-      const face = await capture(VERIFY_SAMPLES, 'Verifying');
 
-      show('Reading check: read the digits aloud when they appear…');
-      const challenge = await api.challenge(userId);
-      const reading = await readChallenge(challenge);
-      if (reading.signals.faceLost) {
-        return show('✗ Your face left the camera view during the reading. Please try again.', 'bad');
+      if (
+        method === 'voice' &&
+        !supportsVoice()
+      ) {
+        pipeline.fail('active');
+
+        throw Object.assign(
+          new Error('Voice verification is unavailable.'),
+          { code: 'voice_unsupported' }
+        );
       }
-      const clientTimeMs = performance.now() - start;
 
-      const { stepMs, revealIndex, mouth, audio } = reading.signals;
-      const r = await api.verify(
-        userId,
-        face.embeddings,
-        clientTimeMs,
-        lowest([...face.scores, ...reading.scores]),
-        { challengeId: challenge.challengeId, stepMs, revealIndex, mouth, audio },
+      // Load the hand model only when required.
+      if (method === 'hand') {
+        show(() => t('msg.loadingHand'));
+
+        try {
+          await app.prepareHandDetector();
+        } catch (error) {
+          pipeline.fail('active');
+
+          throw Object.assign(
+            new Error('Cannot load the hand model.'),
+            { code: 'hand_failed' }
+          );
+        }
+      }
+
+      await waitForGoodFrame();
+
+      // Capture face embeddings and passive scores.
+      const face = await capture(
+        VERIFY_SAMPLES,
+        'msg.verifying'
       );
 
-      const liveness = r.passiveScore === null ? 'n/a' : r.passiveScore.toFixed(2);
-      const details =
-        `distance ${r.distance.toFixed(3)}, liveness ${liveness}, ` +
-        `lip-sync ${r.active.correlation.toFixed(2)}, ${Math.round(clientTimeMs)} ms`;
-      if (r.accepted) show(`✓ Accepted: ${details}`, 'ok');
-      else if (!r.matched) show(`✗ Rejected (face does not match): ${details}`, 'bad');
-      else if (!r.live) show(`✗ Rejected (presentation attack suspected): ${details}`, 'bad');
-      else show(`✗ Rejected (reading check: ${r.active.reason}): ${details}`, 'bad');
-    }),
+      const captureMs =
+        performance.now() - start;
+
+      const threshold =
+        app.passiveThreshold();
+
+      const passiveNow =
+        lowest(face.scores);
+
+      if (
+        !EVAL_MODE &&
+        threshold !== null &&
+        passiveNow !== null &&
+        passiveNow < threshold
+      ) {
+        pipeline.fail('passive');
+
+        return show(
+          () => t('msg.earlyPassive'),
+          'bad'
+        );
+      }
+
+      pipeline.set('passive', 'done');
+
+      // Request the selected server challenge.
+      show(() =>
+        t(method === 'hand'
+          ? 'msg.handSoon'
+          : 'msg.readSoon')
+      );
+
+      const challengeStart =
+        performance.now();
+
+      const challenge = await api.challenge(
+        userId,
+        method
+      );
+
+      if (challenge.method !== method) {
+        pipeline.fail('active');
+
+        throw Object.assign(
+          new Error('Challenge method mismatch.'),
+          { code: 'active_challenge_failed' }
+        );
+      }
+
+      // Run the selected active liveness method.
+      const reading =
+        await readChallenge(challenge);
+
+      if (reading.signals.faceLost) {
+        pipeline.fail('active');
+
+        return show(
+          () => t(method === 'hand'
+            ? 'msg.handFaceLost'
+            : 'msg.faceLost'),
+          'bad'
+        );
+      }
+
+      const challengeMs =
+        performance.now() - challengeStart;
+
+      // Build the method-specific response.
+      let active;
+
+      if (method === 'hand') {
+        active = {
+          method: 'hand',
+          challengeId: challenge.challengeId,
+          samples: reading.signals.samples,
+        };
+      } else {
+        const {
+          stepMs,
+          revealIndex,
+          mouth,
+          audio,
+        } = reading.signals;
+
+        active = {
+          method: 'voice',
+          challengeId: challenge.challengeId,
+          stepMs,
+          revealIndex,
+          mouth,
+          audio,
+        };
+      }
+
+      // Collect evaluation labels and timings.
+      pipeline.set('match', 'running');
+
+      show(() => t('msg.matching'));
+
+      const requestStart =
+        performance.now();
+
+      const clientTimeMs =
+        performance.now() - start;
+
+      const labels = app.evalLabels();
+      const perf = app.perfSnapshot();
+
+      const evaluation = labels && {
+        ...labels,
+        timings: {
+          captureMs,
+          challengeMs,
+          fps: perf.fps,
+          ...Object.fromEntries(
+            Object.entries(perf.stages).map(
+              ([k, v]) => [`${k}Ms`, v]
+            )
+          ),
+        },
+      };
+
+      // Server-side verification and score fusion.
+      let r;
+
+      try {
+        r = await api.verify(
+          userId,
+          face.embeddings,
+          clientTimeMs,
+          lowest([
+            ...face.scores,
+            ...reading.scores,
+          ]),
+          active,
+          evaluation
+        );
+      } catch (error) {
+        if (error.code === 'challenge_failed') {
+          error.code = 'active_challenge_failed';
+          pipeline.fail('active');
+        } else {
+          pipeline.fail('decision');
+        }
+
+        throw error;
+      }
+
+      const requestMs =
+        performance.now() - requestStart;
+
+      console.info('Verify timings (ms):', {
+        method,
+        captureMs,
+        challengeMs,
+        requestMs,
+        serverMs: r.serverMs,
+      });
+
+      showVerdict(
+        userId,
+        r,
+        performance.now() - start
+      );
+    })
   );
+
 
   document.querySelector('#delete-btn').addEventListener(
     'click',
     run(async (userId) => {
-      if (!confirm(`Delete all stored data for "${userId}"?`)) return;
+      if (!confirm(t('msg.confirmDelete', { user: userId }))) return;
       await api.deleteUser(userId);
-      show(`Deleted data for "${userId}".`, 'ok');
+      pipeline.reset();
+      show(() => t('msg.deleted', { user: userId }), 'ok');
     }),
   );
 }

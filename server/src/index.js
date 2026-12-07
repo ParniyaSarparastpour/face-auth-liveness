@@ -4,96 +4,276 @@ import {
 } from './config.js';
 import { saveUser, getTemplate, listUsers, deleteUser, logAttempt, listAttempts } from './db.js';
 import { euclideanDistance, cosineDistance, meanVector } from './matching.js';
-import { isValidUserId, isValidEmbeddingList, isValidScore, isValidActive } from './validation.js';
-import { createChallenge, useChallenge } from './challenges.js';
+
+import {
+  isValidUserId,
+  isValidEmbeddingList,
+  isValidScore,
+  isValidActive,
+  isValidEvaluation,
+  isValidActiveMethod,
+} from './validation.js';
+
+import {
+  createChallenge,
+  consumeChallenge,
+} from './challenges.js';
+
 import { analyzeLipSync } from './lipSync.js';
+import { analyzeHandGesture } from './handGesture.js';
+import { decide } from './decision.js';
+
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
 
 
+const fail = (res, status, code, error) => res.status(status).json({ code, error });
+
+
+
 app.post('/api/enroll', (req, res) => {
   const { userId, embeddings, consent, passiveScore = null } = req.body ?? {};
   if (consent !== true) {
-    return res.status(400).json({ error: 'Consent is required to store face data.' });
+    return fail(res, 400, 'consent_required', 'Consent is required to store face data.');
   }
   if (!isValidUserId(userId)) {
-    return res.status(400).json({ error: 'User ID must be 3-32 letters, digits, ".", "_" or "-".' });
+    return fail(res, 400, 'invalid_user_id', 'User ID must be 3-32 letters, digits, ".", "_" or "-".');
   }
   if (!isValidEmbeddingList(embeddings, ENROLL_SAMPLES)) {
-    return res.status(400).json({ error: 'Invalid embeddings.' });
+    return fail(res, 400, 'invalid_request', 'Invalid embeddings.');
   }
-
   if (passiveScore === null) {
-    return res.status(400).json({ error: 'Liveness model not loaded; cannot enroll.' });
+    return fail(res, 400, 'model_missing', 'Liveness model not loaded; cannot enroll.');
   }
   if (!isValidScore(passiveScore)) {
-    return res.status(400).json({ error: 'Invalid liveness score.' });
+    return fail(res, 400, 'invalid_request', 'Invalid liveness score.');
   }
   if (passiveScore < LIVENESS_THRESHOLD) {
-    return res.status(403).json({ error: 'Presentation attack suspected; enrollment refused.' });
+    return fail(res, 403, 'attack_suspected', 'Presentation attack suspected; enrollment refused.');
   }
   saveUser(userId, meanVector(embeddings), embeddings.length);
   res.status(201).json({ userId, samples: embeddings.length });
 });
 
 
+
+
 app.post('/api/challenge', (req, res) => {
-  const { userId } = req.body ?? {};
+  const {
+    userId,
+    method = 'voice',
+  } = req.body ?? {};
+
   if (!isValidUserId(userId)) {
-    return res.status(400).json({ error: 'Invalid request.' });
+    return fail(
+      res,
+      400,
+      'invalid_user_id',
+      'Invalid user ID.'
+    );
   }
+
+  if (!isValidActiveMethod(method)) {
+    return fail(
+      res,
+      400,
+      'invalid_request',
+      'Unsupported active method.'
+    );
+  }
+
   if (!getTemplate(userId)) {
-    return res.status(404).json({ error: 'User is not enrolled.' });
+    return fail(
+      res,
+      404,
+      'not_enrolled',
+      'User is not enrolled.'
+    );
   }
-  res.json(createChallenge(userId));
+
+  res.json(
+    createChallenge(userId, method)
+  );
 });
 
 
+
+
+
 app.post('/api/verify', (req, res) => {
-  const { userId, embeddings, clientTimeMs, passiveScore = null, active } = req.body ?? {};
+  const start = performance.now();
+
+  const {
+    userId,
+    embeddings,
+    clientTimeMs,
+    passiveScore = null,
+    active,
+    evaluation,
+  } = req.body ?? {};
+
+  // Validate request data.
   if (
     !isValidUserId(userId) ||
-    !isValidEmbeddingList(embeddings, VERIFY_SAMPLES) ||
+    !isValidEmbeddingList(
+      embeddings,
+      VERIFY_SAMPLES
+    ) ||
     !isValidScore(passiveScore) ||
-    !isValidActive(active, LIP_SYNC)
+    !isValidActive(active, LIP_SYNC) ||
+    !isValidEvaluation(evaluation) ||
+    (
+      clientTimeMs !== undefined &&
+      clientTimeMs !== null &&
+      (
+        !Number.isFinite(clientTimeMs) ||
+        clientTimeMs < 0
+      )
+    )
   ) {
-    return res.status(400).json({ error: 'Invalid request.' });
+    return fail(
+      res,
+      400,
+      'invalid_request',
+      'Invalid request.'
+    );
   }
 
-  const challengeError = useChallenge(active.challengeId, userId);
-  if (challengeError) {
-    return res.status(400).json({ error: `Reading challenge failed: ${challengeError}.` });
+  const method = active.method ?? 'voice';
+
+  // Validate and consume the server-issued challenge.
+  const consumed = consumeChallenge(
+    active.challengeId,
+    userId,
+    method
+  );
+
+  if (consumed.error) {
+    const label = method === 'voice'
+      ? 'Reading challenge'
+      : 'Hand challenge';
+
+    return fail(
+      res,
+      400,
+      'challenge_failed',
+      `${label} failed: ${consumed.error}.`
+    );
   }
+
   const template = getTemplate(userId);
+
   if (!template) {
-    return res.status(404).json({ error: 'User is not enrolled.' });
+    return fail(
+      res,
+      404,
+      'not_enrolled',
+      'User is not enrolled.'
+    );
   }
 
-  const probe = meanVector(embeddings);
-  const distance = euclideanDistance(probe, template);
+  // Analyze the selected active liveness method.
+  let lipSync = null;
+  let handGesture = null;
+  let activeResult = null;
+  let signals = null;
 
-  const matched = distance <= MATCH_THRESHOLD;
-  const live = passiveScore !== null && passiveScore >= LIVENESS_THRESHOLD;
-  const lipSync = analyzeLipSync(active);
-  const accepted = matched && live && lipSync.live;
-  const { mouth, audio, revealIndex } = active;
-  logAttempt({
-    userId, distance, threshold: MATCH_THRESHOLD, accepted, clientTimeMs, passiveScore, matched, live,
-    active: lipSync, signals: { mouth, audio, revealIndex },
+  if (method === 'hand') {
+    handGesture = analyzeHandGesture(
+      active.samples,
+      consumed.challenge.target
+    );
+
+    activeResult = {
+      ...handGesture,
+      method: 'hand',
+    };
+  } else {
+    lipSync = analyzeLipSync(active);
+
+    activeResult = {
+      ...lipSync,
+      method: 'voice',
+    };
+
+    const {
+      mouth,
+      audio,
+      revealIndex,
+    } = active;
+
+    signals = {
+      mouth,
+      audio,
+      revealIndex,
+    };
+  }
+
+  // Face matching.
+  const probe = meanVector(embeddings);
+
+  const distance = euclideanDistance(
+    probe,
+    template
+  );
+
+  // Combine all authentication layers.
+  const decision = decide({
+    distance,
+    passiveScore,
+    method,
+    lipSync,
+    handGesture,
   });
 
+  const matched =
+    distance <= MATCH_THRESHOLD;
+
+  const live =
+    passiveScore !== null &&
+    passiveScore >= LIVENESS_THRESHOLD;
+
+  const serverMs =
+    performance.now() - start;
+
+  // Store the verification result.
+  logAttempt({
+    userId,
+    distance,
+    threshold: MATCH_THRESHOLD,
+    accepted: decision.accepted,
+    clientTimeMs,
+    passiveScore,
+    matched,
+    live,
+    active: activeResult,
+    activeMethod: method,
+    signals,
+    decision,
+    evaluation,
+    serverMs,
+  });
+
+  // Return the authentication result.
   res.json({
     userId,
-    accepted,
+    accepted: decision.accepted,
+    failedStage: decision.failedStage,
     matched,
     live,
     distance,
-    cosineDistance: cosineDistance(probe, template),
+    cosineDistance: cosineDistance(
+      probe,
+      template
+    ),
     threshold: MATCH_THRESHOLD,
     passiveScore,
     livenessThreshold: LIVENESS_THRESHOLD,
-    active: lipSync,
+    activeMethod: method,
+    active: activeResult,
+    decision,
+    serverMs,
   });
 });
 
@@ -104,7 +284,7 @@ app.get('/api/users', (req, res) => {
 
 app.delete('/api/users/:userId', (req, res) => {
   if (!deleteUser(req.params.userId)) {
-    return res.status(404).json({ error: 'User is not enrolled.' });
+    return fail(res, 404, 'not_enrolled', 'User is not enrolled.');
   }
   res.status(204).end();
 });

@@ -1,7 +1,9 @@
 import { startMicrophone } from './microphone.js';
+import { t, localDigits } from '../../i18n.js';
 
-export const READY_MS = 1000; 
-export const READ_MS = 5000; 
+export const READY_MS = 1000;
+
+export const READ_MS = 5000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -11,10 +13,10 @@ export async function runChallenge(challenge, recorder, display) {
   let signals;
   try {
     recorder.start();
-    display.show('Get ready… read the digits aloud when they appear');
+    display.show(t('ch.ready'));
     await sleep(READY_MS);
     recorder.reveal();
-    display.show(challenge.digits.split('').join(' '), 'digits');
+    display.show(localDigits(challenge.digits.split('').join(' ')), 'digits');
     await sleep(READ_MS);
   } finally {
     signals = recorder.stop();

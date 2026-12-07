@@ -30,20 +30,52 @@ db.exec(`
     speech_ratio   REAL,
     mouth_motion   REAL,
     signals        TEXT,
-    created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+    scores         TEXT,
+    evaluation     TEXT,
+    server_ms            REAL,
+    active_method        TEXT,
+    hand_target          INTEGER,
+    hand_hold_ms         REAL,
+    hand_correct_samples INTEGER,
+    created_at           TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
 
 
+
 const NEW_COLUMNS = [
-  ['passive_score', 'REAL'], ['matched', 'INTEGER'], ['live', 'INTEGER'],
-  ['active_live', 'INTEGER'], ['correlation', 'REAL'], ['lag_ms', 'REAL'],
-  ['speech_ratio', 'REAL'], ['mouth_motion', 'REAL'], ['signals', 'TEXT'],
+  ['passive_score', 'REAL'],
+  ['matched', 'INTEGER'],
+  ['live', 'INTEGER'],
+  ['active_live', 'INTEGER'],
+  ['correlation', 'REAL'],
+  ['lag_ms', 'REAL'],
+  ['speech_ratio', 'REAL'],
+  ['mouth_motion', 'REAL'],
+  ['signals', 'TEXT'],
+  ['scores', 'TEXT'],
+  ['evaluation', 'TEXT'],
+  ['server_ms', 'REAL'],
+
+  // Hand gesture challenge columns.
+  ['active_method', 'TEXT'],
+  ['hand_target', 'INTEGER'],
+  ['hand_hold_ms', 'REAL'],
+  ['hand_correct_samples', 'INTEGER'],
 ];
-const columns = db.prepare('PRAGMA table_info(attempts)').all().map((c) => c.name);
+
+const columns = db.prepare(
+  'PRAGMA table_info(attempts)'
+).all().map((c) => c.name);
+
 for (const [name, type] of NEW_COLUMNS) {
-  if (!columns.includes(name)) db.exec(`ALTER TABLE attempts ADD COLUMN ${name} ${type}`);
+  if (!columns.includes(name)) {
+    db.exec(
+      `ALTER TABLE attempts ADD COLUMN ${name} ${type}`
+    );
+  }
 }
+
 
 export function saveUser(userId, template, samples) {
   db.prepare(
@@ -68,22 +100,83 @@ export function deleteUser(userId) {
 }
 
 
+const json = (value) => (value ? JSON.stringify(value) : null);
+
+
 export function logAttempt({
-  userId, distance, threshold, accepted, clientTimeMs, passiveScore, matched, live, active, signals,
+  userId,
+  distance,
+  threshold,
+  accepted,
+  clientTimeMs,
+  passiveScore,
+  matched,
+  live,
+  active,
+  activeMethod = 'voice',
+  signals,
+  decision,
+  evaluation,
+  serverMs,
 }) {
+  const hand = activeMethod === 'hand'
+    ? active
+    : null;
+
   db.prepare(
-    `INSERT INTO attempts
-       (user_id, distance, threshold, accepted, client_time_ms, passive_score, matched, live,
-        active_live, correlation, lag_ms, speech_ratio, mouth_motion, signals)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO attempts (
+      user_id,
+      distance,
+      threshold,
+      accepted,
+      client_time_ms,
+      passive_score,
+      matched,
+      live,
+      active_live,
+      correlation,
+      lag_ms,
+      speech_ratio,
+      mouth_motion,
+      signals,
+      scores,
+      evaluation,
+      server_ms,
+      active_method,
+      hand_target,
+      hand_hold_ms,
+      hand_correct_samples
+    )
+    VALUES (
+      ?, ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?, ?
+    )`,
   ).run(
-    userId, distance, threshold, accepted ? 1 : 0, clientTimeMs ?? null,
-    passiveScore ?? null, matched ? 1 : 0, live ? 1 : 0,
-    active ? (active.live ? 1 : 0) : null, active?.correlation ?? null, active?.lagMs ?? null,
-    active?.speechRatio ?? null, active?.mouthMotion ?? null,
-    signals ? JSON.stringify(signals) : null,
+    userId,
+    distance,
+    threshold,
+    accepted ? 1 : 0,
+    clientTimeMs ?? null,
+    passiveScore ?? null,
+    matched ? 1 : 0,
+    live ? 1 : 0,
+    active ? (active.live ? 1 : 0) : null,
+    active?.correlation ?? null,
+    active?.lagMs ?? null,
+    active?.speechRatio ?? null,
+    active?.mouthMotion ?? null,
+    json(signals),
+    json(decision),
+    json(evaluation),
+    serverMs ?? null,
+    activeMethod,
+    hand?.target ?? null,
+    hand?.holdMs ?? null,
+    hand?.correctSamples ?? null,
   );
 }
+
 
 export function listAttempts() {
   return db.prepare('SELECT * FROM attempts ORDER BY id').all();

@@ -1,4 +1,3 @@
-// Starts the webcam and shows it in the given <video> element.
 export async function startCamera(video, { width = 640, height = 480 } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('This browser does not support camera access.');

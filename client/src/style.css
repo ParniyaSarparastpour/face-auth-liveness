@@ -13,7 +13,8 @@
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+
+  font-family: system-ui, 'Segoe UI', Tahoma, sans-serif;
   background: var(--bg);
   color: var(--text);
 }
@@ -31,7 +32,6 @@ body {
   width: 640px;
   max-width: 100%;
 }
-
 
 #video,
 #overlay {
@@ -105,7 +105,7 @@ body {
 }
 
 .perf td:last-child {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -154,6 +154,7 @@ body {
 
 .auth-result {
   min-height: 1.2em;
+  white-space: pre-line;
   margin: 0;
   font-size: 0.9rem;
 }
@@ -165,7 +166,6 @@ body {
 .auth-result.bad {
   color: var(--bad);
 }
-
 
 .liveness {
   margin: 0;
@@ -207,5 +207,161 @@ body {
   font-size: 44px;
   font-weight: 700;
   letter-spacing: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-header h2 {
+  margin: 0;
+}
+
+button.small {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: #475569;
+  color: white;
+  cursor: pointer;
+}
+
+.pipeline {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.pipeline li {
+  padding: 3px 0;
+  color: var(--muted);
+}
+
+.pipeline .icon {
+  display: inline-block;
+  width: 1.5em;
+}
+
+.pipeline .running {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.pipeline .done {
+  color: var(--ok);
+}
+
+.pipeline .failed {
+  color: var(--bad);
+}
+
+.eval-grid {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.eval-grid label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eval-grid input,
+.eval-grid select {
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid var(--muted);
+  background: var(--bg);
+  color: var(--text);
+}
+
+#details {
+  margin-top: 16px;
+}
+
+#details summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.version {
+  margin: 16px 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+
+.challenge.digits {
+  direction: ltr;
+}
+
+
+/* Active liveness method selector. */
+.method-picker {
+  min-width: 0;
+  margin: 4px 0;
+  padding: 8px;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+}
+
+.method-picker legend {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.method-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.method-option:has(input:checked) {
+  border-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.method-option input {
+  accent-color: #3b82f6;
+  margin: 0;
+}
+
+.method-option span {
+  display: grid;
+  gap: 4px;
+}
+
+.method-option strong {
+  font-size: 0.9rem;
+}
+
+.method-option small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.method-picker:disabled {
+  opacity: 0.6;
+}
+
+.challenge.hand {
+  top: auto;
+  bottom: 16px;
+  font-size: 22px;
+  font-weight: 700;
+  white-space: pre-line;
   font-variant-numeric: tabular-nums;
 }

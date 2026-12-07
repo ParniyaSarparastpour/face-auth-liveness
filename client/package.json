@@ -1,6 +1,6 @@
 {
   "name": "face-auth-liveness-client",
-  "version": "0.1.0",
+  "version": "1.0.0-beta.1",
   "private": true,
   "description": "Browser client for face authentication with liveness detection",
   "license": "MIT",
@@ -13,12 +13,12 @@
     "build": "vite build",
     "preview": "vite preview"
   },
-  
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.1.1",
     "@vladmandic/face-api": "^1.7.15"
   },
   "devDependencies": {
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
     "vite": "^8.3.5"
   }
 }
