@@ -4,12 +4,25 @@ import {
 } from './config.js';
 import { saveUser, getTemplate, listUsers, deleteUser, logAttempt, listAttempts } from './db.js';
 import { euclideanDistance, cosineDistance, meanVector } from './matching.js';
+
 import {
-  isValidUserId, isValidEmbeddingList, isValidScore, isValidActive, isValidEvaluation,
+  isValidUserId,
+  isValidEmbeddingList,
+  isValidScore,
+  isValidActive,
+  isValidEvaluation,
+  isValidActiveMethod,
 } from './validation.js';
-import { createChallenge, useChallenge } from './challenges.js';
+
+import {
+  createChallenge,
+  consumeChallenge,
+} from './challenges.js';
+
 import { analyzeLipSync } from './lipSync.js';
+import { analyzeHandGesture } from './handGesture.js';
 import { decide } from './decision.js';
+
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
@@ -45,49 +58,186 @@ app.post('/api/enroll', (req, res) => {
 
 
 
+
 app.post('/api/challenge', (req, res) => {
-  const { userId } = req.body ?? {};
+  const {
+    userId,
+    method = 'voice',
+  } = req.body ?? {};
+
   if (!isValidUserId(userId)) {
-    return fail(res, 400, 'invalid_user_id', 'Invalid user ID.');
+    return fail(
+      res,
+      400,
+      'invalid_user_id',
+      'Invalid user ID.'
+    );
   }
+
+  if (!isValidActiveMethod(method)) {
+    return fail(
+      res,
+      400,
+      'invalid_request',
+      'Unsupported active method.'
+    );
+  }
+
   if (!getTemplate(userId)) {
-    return fail(res, 404, 'not_enrolled', 'User is not enrolled.');
+    return fail(
+      res,
+      404,
+      'not_enrolled',
+      'User is not enrolled.'
+    );
   }
-  res.json(createChallenge(userId));
+
+  res.json(
+    createChallenge(userId, method)
+  );
 });
+
+
 
 
 
 app.post('/api/verify', (req, res) => {
   const start = performance.now();
-  const { userId, embeddings, clientTimeMs, passiveScore = null, active, evaluation } = req.body ?? {};
+
+  const {
+    userId,
+    embeddings,
+    clientTimeMs,
+    passiveScore = null,
+    active,
+    evaluation,
+  } = req.body ?? {};
+
+  // Validate request data.
   if (
     !isValidUserId(userId) ||
-    !isValidEmbeddingList(embeddings, VERIFY_SAMPLES) ||
+    !isValidEmbeddingList(
+      embeddings,
+      VERIFY_SAMPLES
+    ) ||
     !isValidScore(passiveScore) ||
     !isValidActive(active, LIP_SYNC) ||
-    !isValidEvaluation(evaluation)
+    !isValidEvaluation(evaluation) ||
+    (
+      clientTimeMs !== undefined &&
+      clientTimeMs !== null &&
+      (
+        !Number.isFinite(clientTimeMs) ||
+        clientTimeMs < 0
+      )
+    )
   ) {
-    return fail(res, 400, 'invalid_request', 'Invalid request.');
+    return fail(
+      res,
+      400,
+      'invalid_request',
+      'Invalid request.'
+    );
   }
 
-  
-  const challengeError = useChallenge(active.challengeId, userId);
-  if (challengeError) {
-    return fail(res, 400, 'challenge_failed', `Reading challenge failed: ${challengeError}.`);
+  const method = active.method ?? 'voice';
+
+  // Validate and consume the server-issued challenge.
+  const consumed = consumeChallenge(
+    active.challengeId,
+    userId,
+    method
+  );
+
+  if (consumed.error) {
+    const label = method === 'voice'
+      ? 'Reading challenge'
+      : 'Hand challenge';
+
+    return fail(
+      res,
+      400,
+      'challenge_failed',
+      `${label} failed: ${consumed.error}.`
+    );
   }
+
   const template = getTemplate(userId);
+
   if (!template) {
-    return fail(res, 404, 'not_enrolled', 'User is not enrolled.');
+    return fail(
+      res,
+      404,
+      'not_enrolled',
+      'User is not enrolled.'
+    );
   }
 
-  const lipSync = analyzeLipSync(active);
-  const probe = meanVector(embeddings);
-  const distance = euclideanDistance(probe, template);
-  const decision = decide({ distance, passiveScore, lipSync });
-  const serverMs = performance.now() - start;
+  // Analyze the selected active liveness method.
+  let lipSync = null;
+  let handGesture = null;
+  let activeResult = null;
+  let signals = null;
 
-  const { mouth, audio, revealIndex } = active;
+  if (method === 'hand') {
+    handGesture = analyzeHandGesture(
+      active.samples,
+      consumed.challenge.target
+    );
+
+    activeResult = {
+      ...handGesture,
+      method: 'hand',
+    };
+  } else {
+    lipSync = analyzeLipSync(active);
+
+    activeResult = {
+      ...lipSync,
+      method: 'voice',
+    };
+
+    const {
+      mouth,
+      audio,
+      revealIndex,
+    } = active;
+
+    signals = {
+      mouth,
+      audio,
+      revealIndex,
+    };
+  }
+
+  // Face matching.
+  const probe = meanVector(embeddings);
+
+  const distance = euclideanDistance(
+    probe,
+    template
+  );
+
+  // Combine all authentication layers.
+  const decision = decide({
+    distance,
+    passiveScore,
+    method,
+    lipSync,
+    handGesture,
+  });
+
+  const matched =
+    distance <= MATCH_THRESHOLD;
+
+  const live =
+    passiveScore !== null &&
+    passiveScore >= LIVENESS_THRESHOLD;
+
+  const serverMs =
+    performance.now() - start;
+
+  // Store the verification result.
   logAttempt({
     userId,
     distance,
@@ -95,27 +245,33 @@ app.post('/api/verify', (req, res) => {
     accepted: decision.accepted,
     clientTimeMs,
     passiveScore,
-    matched: distance <= MATCH_THRESHOLD,
-    live: passiveScore !== null && passiveScore >= LIVENESS_THRESHOLD,
-    active: lipSync,
-    signals: { mouth, audio, revealIndex },
+    matched,
+    live,
+    active: activeResult,
+    activeMethod: method,
+    signals,
     decision,
     evaluation,
     serverMs,
   });
 
+  // Return the authentication result.
   res.json({
     userId,
     accepted: decision.accepted,
     failedStage: decision.failedStage,
-    matched: distance <= MATCH_THRESHOLD,
-    live: passiveScore !== null && passiveScore >= LIVENESS_THRESHOLD,
+    matched,
+    live,
     distance,
-    cosineDistance: cosineDistance(probe, template),
+    cosineDistance: cosineDistance(
+      probe,
+      template
+    ),
     threshold: MATCH_THRESHOLD,
     passiveScore,
     livenessThreshold: LIVENESS_THRESHOLD,
-    active: lipSync,
+    activeMethod: method,
+    active: activeResult,
     decision,
     serverMs,
   });

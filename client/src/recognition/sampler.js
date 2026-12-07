@@ -18,7 +18,7 @@ export class EmbeddingSampler {
         lastSampleTime: 0,
         busy: false,
         timer: setTimeout(
-          () => this.finish(new Error('Timed out. Keep your face in view until all checks are green.')),
+          () => this.finish(Object.assign(new Error('Timed out.'), { code: 'timeout' })),
           timeoutMs,
         ),
       };
@@ -36,7 +36,7 @@ export class EmbeddingSampler {
     job.busy = true;
     job.lastSampleTime = now;
     try {
-   
+
       const embedding = await this.embed(copyCanvas(canvas));
       if (this.job !== job) return; // timed out meanwhile
       job.embeddings.push(embedding);

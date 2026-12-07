@@ -18,12 +18,12 @@ export const CHALLENGE = { digits: 6, ttlMs: 20000 };
 
 export const LIP_SYNC = {
   stepMs: 50,
-  bins: { min: 40, max: 400 }, 
-  maxLagMs: 200, 
-  noiseFactor: 3, 
-  minRms: 0.003, 
-  minSpeechRatio: 0.2, 
-  minMouthMotion: 0.02, 
+  bins: { min: 40, max: 400 },
+  maxLagMs: 200,
+  noiseFactor: 3,
+  minRms: 0.003,
+  minSpeechRatio: 0.2,
+  minMouthMotion: 0.02,
   minCorrelation: 0.35,
 };
 
@@ -33,4 +33,15 @@ export const FUSION = {
   weights: { face: 0.5, passive: 0.25, active: 0.25 },
   threshold: 0.5,
   veto: 0.25,
+
+};
+
+// Hand gesture challenge configuration.
+export const HAND_CHALLENGE = {
+  minNumber: 1,
+  maxNumber: 5,
+  holdMs: 1000,
+  responseMs: 5000,
+  minSamples: 5,
+  maxSampleGapMs: 350,
 };

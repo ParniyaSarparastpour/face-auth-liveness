@@ -1,12 +1,12 @@
 export const THRESHOLDS = {
-  minFaceRatio: 0.18, 
+  minFaceRatio: 0.18,
   maxFaceRatio: 0.7,
-  maxYaw: 15, 
+  maxYaw: 15,
   maxPitch: 15,
   maxRoll: 15,
-  minBrightness: 70, 
+  minBrightness: 70,
   maxBrightness: 200,
-  minSharpness: 50, 
+  minSharpness: 50,
 };
 
 
@@ -15,6 +15,7 @@ export function measureImage(imageData) {
   const gray = new Float32Array(width * height);
   let sum = 0;
   for (let i = 0; i < gray.length; i++) {
+
     const g = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
     gray[i] = g;
     sum += g;
@@ -61,23 +62,25 @@ export function checkQuality(m, t = THRESHOLDS) {
   return { ok: checks.every((c) => c.ok), checks, message: messageFor(m, checks, t) };
 }
 
+
+
 function messageFor(m, checks, t) {
   const failed = checks.find((c) => !c.ok);
-  if (!failed) return 'Face OK';
+  if (!failed) return 'q.ok';
   switch (failed.label) {
     case 'Faces':
-      return m.faceCount === 0 ? 'No face found' : 'Only one person should be in view';
+      return m.faceCount === 0 ? 'q.noFace' : 'q.manyFaces';
     case 'Size':
-      return failed.value < t.minFaceRatio ? 'Move closer' : 'Move back a little';
+      return failed.value < t.minFaceRatio ? 'q.closer' : 'q.back';
     case 'Yaw':
     case 'Pitch':
     case 'Roll':
-      return 'Look straight at the camera';
+      return 'q.straight';
     case 'Brightness':
-      return failed.value < t.minBrightness ? 'Too dark: add more light' : 'Too bright: reduce light';
+      return failed.value < t.minBrightness ? 'q.dark' : 'q.bright';
     case 'Sharpness':
-      return 'Image is blurry: hold still';
+      return 'q.blurry';
     default:
-      return 'Adjust your position';
+      return 'q.adjust';
   }
 }

@@ -189,3 +189,7 @@ docs/*.docx
 client/public/mediapipe/
 
 client/public/face-api
+
+client/public/tfjs/
+# Downloaded hand landmark model
+client/public/models/hand_landmarker.task

@@ -6,6 +6,8 @@ export function setupCollectPanel(collector) {
   if (!new URLSearchParams(location.search).has('collect')) return;
   section.hidden = false;
 
+  document.querySelector('#details').open = true;
+
   const label = document.querySelector('#collect-label');
   const recordBtn = document.querySelector('#record-btn');
   const downloadBtn = document.querySelector('#download-btn');

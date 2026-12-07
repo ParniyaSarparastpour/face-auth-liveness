@@ -11,52 +11,115 @@
         <div class="video-wrap">
           <video id="video" autoplay playsinline muted></video>
           <canvas id="overlay"></canvas>
-        <div id="challenge" class="challenge" hidden></div>
+          <div id="challenge" class="challenge" hidden></div>
         </div>
-        <p id="status" class="status">Starting…</p>
+        <p id="status" class="status" data-i18n="app.loading"></p>
       </section>
 
       <aside class="panel">
-                  <h2>Authentication</h2>
-                  <form id="auth-form" class="auth">
-                    <input id="user-id" type="text" placeholder="User ID (e.g. sara_01)" autocomplete="off" />
-                    <label class="consent">
-                      <input id="consent" type="checkbox" />
-                      I agree that a numerical face template (not my photo) is stored for this research project.
-                    </label>
-                    <div class="buttons">
-                      <button type="button" id="enroll-btn">Enroll</button>
-                      <button type="button" id="verify-btn">Verify</button>
-                      <button type="button" id="delete-btn" class="secondary">Delete</button>
-                    </div>
-                    <p id="auth-result" class="auth-result"></p>
-                  </form>
+        <div class="panel-header">
+          <h2 data-i18n="h.auth"></h2>
+          <button type="button" id="lang-btn" class="secondary small" data-i18n="lang.other"></button>
+        </div>
+        <form id="auth-form" class="auth">
+          <input id="user-id" type="text" dir="ltr" autocomplete="off" data-i18n-placeholder="userId.placeholder" />
+          <label class="consent">
+            <input id="consent" type="checkbox" />
+            <span data-i18n="consent"></span>
+          </label>
 
-        <h2>Liveness</h2>
-        <p id="liveness" class="liveness">—</p>
+          <fieldset id="active-method" class="method-picker">
+            <legend data-i18n="method.title"></legend>
 
-        <section id="collect" hidden>
-          <h2>Collect liveness data</h2>
+            <label class="method-option">
+              <input
+                type="radio"
+                name="active-method"
+                value="voice"
+                checked
+              />
+              <span>
+                <strong data-i18n="method.voice"></strong>
+                <small data-i18n="method.voiceDesc"></small>
+              </span>
+            </label>
+
+            <label class="method-option">
+              <input
+                type="radio"
+                name="active-method"
+                value="hand"
+              />
+              <span>
+                <strong data-i18n="method.hand"></strong>
+                <small data-i18n="method.handDesc"></small>
+              </span>
+            </label>
+          </fieldset>
+
           <div class="buttons">
-            <select id="collect-label">
-              <option value="real">real</option>
-              <option value="print">print</option>
-              <option value="screen">screen</option>
-            </select>
-            <button type="button" id="record-btn">Record</button>
-            <button type="button" id="download-btn" class="secondary">Download</button>
+            <button type="button" id="enroll-btn" data-i18n="btn.enroll"></button>
+            <button type="button" id="verify-btn" data-i18n="btn.verify"></button>
+            <button type="button" id="delete-btn" class="secondary" data-i18n="btn.delete"></button>
           </div>
-          <p id="collect-status" class="auth-result"></p>
+          <p id="auth-result" class="auth-result"></p>
+        </form>
+
+        <h2 data-i18n="h.steps"></h2>
+        <ol id="pipeline" class="pipeline"></ol>
+
+        <section id="eval" hidden>
+          <h2 data-i18n="h.eval"></h2>
+          <div class="eval-grid">
+            <input id="eval-participant" type="text" dir="ltr" data-i18n-placeholder="eval.participant" />
+            <label><span data-i18n="eval.session"></span>
+              <select id="eval-session"><option>1</option><option>2</option><option>3</option></select>
+            </label>
+            <label><span data-i18n="eval.condition"></span>
+              <select id="eval-condition">
+                <option value="normal">normal</option>
+                <option value="low-light">low-light</option>
+                <option value="side-light">side-light</option>
+                <option value="glasses">glasses</option>
+                <option value="other">other</option>
+              </select>
+            </label>
+            <label><span data-i18n="eval.attemptType"></span> <select id="eval-type"></select></label>
+            <input id="eval-notes" type="text" data-i18n-placeholder="eval.notes" />
+          </div>
         </section>
 
-        <h2>Input quality</h2>
-        <ul id="checks" class="checks"></ul>
+        <details id="details">
+          <summary data-i18n="h.details"></summary>
 
-        <h2>Aligned face</h2>
-        <canvas id="aligned" width="160" height="160"></canvas>
+          <h2 data-i18n="h.liveness"></h2>
+          <p id="liveness" class="liveness">—</p>
 
-        <h2>Performance</h2>
-        <table id="perf" class="perf"></table>
+          <section id="collect" hidden>
+            <h2>Collect liveness data</h2>
+            <div class="buttons">
+              <select id="collect-label">
+                <option value="real">real</option>
+                <option value="print">print</option>
+                <option value="screen">screen</option>
+              </select>
+              <button type="button" id="record-btn">Record</button>
+              <button type="button" id="download-btn" class="secondary">Download</button>
+            </div>
+            <p id="collect-status" class="auth-result"></p>
+          </section>
+
+          <h2 data-i18n="h.quality"></h2>
+          <ul id="checks" class="checks"></ul>
+
+          <h2 data-i18n="h.aligned"></h2>
+          <canvas id="aligned" width="160" height="160"></canvas>
+
+          <h2 data-i18n="h.perf"></h2>
+          <table id="perf" class="perf"></table>
+        </details>
+
+        <p id="version" class="version"></p>
       </aside>
     </main>
 
