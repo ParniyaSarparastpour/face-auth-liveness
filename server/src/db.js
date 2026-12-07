@@ -30,6 +30,9 @@ db.exec(`
     speech_ratio   REAL,
     mouth_motion   REAL,
     signals        TEXT,
+    scores         TEXT,
+    evaluation     TEXT,
+    server_ms      REAL,
     created_at     TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
@@ -39,6 +42,7 @@ const NEW_COLUMNS = [
   ['passive_score', 'REAL'], ['matched', 'INTEGER'], ['live', 'INTEGER'],
   ['active_live', 'INTEGER'], ['correlation', 'REAL'], ['lag_ms', 'REAL'],
   ['speech_ratio', 'REAL'], ['mouth_motion', 'REAL'], ['signals', 'TEXT'],
+  ['scores', 'TEXT'], ['evaluation', 'TEXT'], ['server_ms', 'REAL'],
 ];
 const columns = db.prepare('PRAGMA table_info(attempts)').all().map((c) => c.name);
 for (const [name, type] of NEW_COLUMNS) {
@@ -68,20 +72,24 @@ export function deleteUser(userId) {
 }
 
 
+const json = (value) => (value ? JSON.stringify(value) : null);
+
 export function logAttempt({
   userId, distance, threshold, accepted, clientTimeMs, passiveScore, matched, live, active, signals,
+  decision, evaluation, serverMs,
 }) {
   db.prepare(
     `INSERT INTO attempts
        (user_id, distance, threshold, accepted, client_time_ms, passive_score, matched, live,
-        active_live, correlation, lag_ms, speech_ratio, mouth_motion, signals)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        active_live, correlation, lag_ms, speech_ratio, mouth_motion, signals,
+        scores, evaluation, server_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     userId, distance, threshold, accepted ? 1 : 0, clientTimeMs ?? null,
     passiveScore ?? null, matched ? 1 : 0, live ? 1 : 0,
     active ? (active.live ? 1 : 0) : null, active?.correlation ?? null, active?.lagMs ?? null,
-    active?.speechRatio ?? null, active?.mouthMotion ?? null,
-    signals ? JSON.stringify(signals) : null,
+    active?.speechRatio ?? null, active?.mouthMotion ?? null, json(signals),
+    json(decision), json(evaluation), serverMs ?? null,
   );
 }
 

@@ -42,3 +42,26 @@ export function isValidActive(active, { stepMs, bins }) {
     revealIndex <= mouth.length - 20
   );
 }
+
+
+
+export const ATTEMPT_TYPES = [
+  'genuine', 'impostor', 'print', 'screen', 'replay', 'photo-audio', 'lips-only', 'other-voice', 'other',
+];
+
+export function isValidEvaluation(evaluation) {
+  if (evaluation === undefined || evaluation === null) return true; 
+  if (typeof evaluation !== 'object') return false;
+  const { participant, session, condition, attemptType, notes = '', timings = {} } = evaluation;
+  const shortText = (s, max = 32) => typeof s === 'string' && s.length <= max;
+  return (
+    shortText(participant) &&
+    shortText(session) &&
+    shortText(condition) &&
+    ATTEMPT_TYPES.includes(attemptType) &&
+    shortText(notes, 200) &&
+    typeof timings === 'object' &&
+    Object.keys(timings).length <= 20 &&
+    Object.values(timings).every((v) => Number.isFinite(v) && v >= 0)
+  );
+}

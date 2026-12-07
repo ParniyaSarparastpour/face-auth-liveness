@@ -1,6 +1,6 @@
 {
   "name": "face-auth-liveness-server",
-  "version": "0.1.0",
+  "version": "1.0.0-beta.1",
   "private": true,
   "description": "Lightweight API that stores face templates and compares embeddings",
   "license": "MIT",

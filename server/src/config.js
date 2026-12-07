@@ -26,3 +26,11 @@ export const LIP_SYNC = {
   minMouthMotion: 0.02, 
   minCorrelation: 0.35,
 };
+
+
+export const FUSION = {
+  mode: 'and',
+  weights: { face: 0.5, passive: 0.25, active: 0.25 },
+  threshold: 0.5,
+  veto: 0.25,
+};
