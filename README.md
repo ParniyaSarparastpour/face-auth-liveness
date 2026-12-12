@@ -97,6 +97,10 @@ Local development checks included enrollment and verification with both passive 
 
 - 61 regression cases passed across five JavaScript test suites.
 - 11 additional synthetic unit tests passed for authentication metrics.
+- 10 protected demo security integration checks passed.
+- 82 automated checks in total.
+- Fresh clone installation and browser runtime verified on Windows.
+- Protected demo production build and browser workflow verified locally.
 - The client production build completed locally.
 
 These are local software checks, not a CI certification or an estimate of biometric accuracy. Evaluation utilities support APCER, BPCER, ACER, FAR, FRR, approximate EER and latency. Population-level FAR, FRR and EER have not been established.
