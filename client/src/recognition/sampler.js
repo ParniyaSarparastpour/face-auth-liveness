@@ -27,7 +27,12 @@ export class EmbeddingSampler {
   }
 
 
-  async offer(canvas, qualityOk) {
+  async offer(
+    canvas,
+    qualityOk,
+    passiveEvidence = null,
+    isEvidenceCurrent = null
+  ) {
     const job = this.job;
     if (!job || !qualityOk || job.busy) return;
     const now = performance.now();
@@ -37,10 +42,36 @@ export class EmbeddingSampler {
     job.lastSampleTime = now;
     try {
 
+      const evidence = Number.isFinite(passiveEvidence) &&
+        passiveEvidence >= 0 &&
+        passiveEvidence <= 1
+        ? passiveEvidence
+        : null;
+
       const embedding = await this.embed(copyCanvas(canvas));
       if (this.job !== job) return; // timed out meanwhile
+      const requiresCurrentEvidence =
+        typeof isEvidenceCurrent === 'function';
+
+      const finalEvidence =
+        !requiresCurrentEvidence ||
+        isEvidenceCurrent() === true
+          ? evidence
+          : null;
+
+      if (
+        requiresCurrentEvidence &&
+        finalEvidence === null
+      ) {
+        return;
+      }
+
       job.embeddings.push(embedding);
-      job.onProgress(job.embeddings.length, job.count);
+      job.onProgress(
+        job.embeddings.length,
+        job.count,
+        finalEvidence
+      );
       if (job.embeddings.length >= job.count) this.finish(null, job.embeddings);
     } catch (error) {
       if (this.job === job) this.finish(error);

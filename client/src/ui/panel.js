@@ -3,6 +3,12 @@ import { t, localDigits } from '../i18n.js';
 const DECIMALS = { Size: 2, Yaw: 0, Pitch: 0, Roll: 0, Brightness: 0, Sharpness: 0 };
 
 function format(label, value) {
+  if (
+    label === 'BoundingBox' &&
+    typeof value === 'boolean'
+  ) {
+    return t(value ? 'check.valid' : 'check.invalid');
+  }
   if (value === null || value === undefined) return '—';
   return localDigits(label in DECIMALS ? value.toFixed(DECIMALS[label]) : String(value));
 }

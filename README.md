@@ -18,7 +18,9 @@ Most computer vision processing takes place in the browser. A lightweight backen
 - Input quality assessment, including face count, size, head pose, brightness, and sharpness.
 - Face alignment and 128-dimensional face embeddings.
 - Server-side 1:1 face verification using Euclidean distance.
-- Passive liveness detection using texture, frequency, and color features with a logistic regression classifier.
+- CNN-based passive liveness detection using MiniFASNet and ONNX Runtime Web (default).
+- Alternative logistic regression classifier using texture, frequency, and color features.
+- Temporal aggregation and validation of CNN evidence.
 - Two selectable active liveness methods:
   - **Voice and lip synchronization:** the user reads six randomly generated digits while mouth movement and audio energy are analyzed.
   - **Hand gesture challenge:** the user displays a randomly requested number of fingers, from one to five, using one hand.
@@ -74,7 +76,8 @@ The default authentication policy requires face matching, passive liveness, and 
 | Hand detection | MediaPipe Hand Landmarker |
 | Face embeddings | @vladmandic/face-api |
 | Neural network execution | TensorFlow.js |
-| Passive classification | Logistic regression |
+| Passive classification | CNN (default), Logistic Regression |
+| CNN runtime | ONNX Runtime Web |
 | Image features | LBP, frequency analysis, and color statistics |
 | Audio processing | Web Audio API and AudioWorklet |
 | Frontend | HTML, CSS, JavaScript, Vite |
@@ -151,7 +154,22 @@ Expected SHA-256:
 
 `FBC2A30080C3C557093B5DDFC334698132EB341044CCEE322CCF8BCF3607CDE1`
 
-### Run the Backend
+#### Download the CNN model
+
+Download `best_model.onnx` from:
+
+https://github.com/facenox/face-antispoof-onnx/releases/tag/v1.0.0
+
+Save it as:
+
+`client/public/models/minifasnet-v2-se.onnx`
+
+Verify its SHA-256 against THIRD_PARTY_NOTICES.md.
+
+The model weights are excluded from Git.
+Use `/?lr` to explicitly select LR when the CNN model is unavailable.
+
+## Run the Backend
 
 From the repository root:
 
@@ -185,9 +203,13 @@ The voice method requires microphone access. The hand gesture method does not.
 
 ## Development and Evaluation Modes
 
-- `/` — Normal authentication.
+- `/` — CNN authentication (default).
+- `/?lr` — Alternative LR authentication.
+- `/?cnn` — Explicit CNN authentication.
+- `/?cnntest` — Frame-aligned LR and CNN comparison.
+- `/?lr&eval` — LR evaluation.
 - `/?collect` — Passive liveness feature collection.
-- `/?eval` — Evaluation labels and performance logging.
+- `/?eval` — CNN evaluation labels and performance logging.
 - `/?handtest` — Hand landmark and finger-count debugging.
 
 ## Evaluation
@@ -195,6 +217,8 @@ The voice method requires microphone access. The hand gesture method does not.
 The evaluation investigates authentication outcomes, presentation attack detection, processing latency, and usability-related differences between the active liveness methods.
 
 Development tests are distinguished from independent experimental evaluation.
+
+The CNN was selected as the default model based on preliminary frame-level development experiments. These results do not establish population-level biometric accuracy.
 
 ## Privacy
 

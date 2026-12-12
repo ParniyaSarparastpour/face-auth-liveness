@@ -1,3 +1,10 @@
+import { AttemptEvidence } from './liveness/passive/attemptEvidence.js';
+import { compareCnn } from './liveness/passive/cnnCompare.js';
+import {
+  CnnController,
+  CNN_THRESHOLD,
+} from './liveness/passive/cnnController.js';
+import { observePassive } from './liveness/passive/diagnostics.js';
 import './style.css';
 import { startCamera } from './camera/camera.js';
 import { createFaceLandmarker } from './detection/faceLandmarker.js';
@@ -44,6 +51,121 @@ const sampler = new EmbeddingSampler(async (canvas) => {
   return embedding;
 });
 
+
+const queryParams = new URLSearchParams(location.search);
+
+const CNN_TEST_MODE = queryParams.has('cnntest');
+
+const LR_MODE =
+  queryParams.has('lr') ||
+  queryParams.has('collect') ||
+  queryParams.has('passivedebug') ||
+  queryParams.has('handtest');
+
+const CNN_MODE = !CNN_TEST_MODE && !LR_MODE;
+
+const cnnController = CNN_MODE
+  ? new CnnController()
+  : null;
+
+let passiveAttempt = null;
+
+function beginPassiveAttempt() {
+  if (!CNN_MODE) return true;
+
+  if (!cameraIsFresh()) {
+    invalidateCameraEvidence();
+    return false;
+  }
+
+  passiveAttempt = null;
+
+  const score = cnnController.value;
+
+  if (
+    lastReport?.ok !== true ||
+    !Number.isFinite(score) ||
+    score < 0 ||
+    score > 1
+  ) {
+    return false;
+  }
+
+  passiveAttempt = new AttemptEvidence(
+    cnnController.evidence.generation,
+    new URLSearchParams(location.search).has('eval')
+  );
+
+  return true;
+}
+
+function checkPassiveAttempt() {
+  if (!passiveAttempt) return;
+
+  if (!cameraIsFresh()) {
+    invalidateCameraEvidence();
+    passiveAttempt.invalidate('camera_unavailable');
+    return;
+  }
+
+  const score = cnnController.value;
+
+  if (lastReport?.ok !== true) {
+    const failed = lastReport?.checks
+      ?.filter((check) => !check.ok)
+      .map((check) => check.label)
+      .join(',') || 'unknown';
+
+    passiveAttempt.invalidate(
+      `quality_failed:${failed}`
+    );
+  } else if (
+    passiveAttempt.generation !==
+      cnnController.evidence.generation
+  ) {
+    passiveAttempt.invalidate(
+      'generation_changed'
+    );
+  } else if (
+    !Number.isFinite(score) ||
+    score < 0 ||
+    score > 1
+  ) {
+    passiveAttempt.invalidate(
+      'rolling_evidence_unavailable'
+    );
+  }
+}
+
+function finishPassiveAttempt() {
+  if (!CNN_MODE || !passiveAttempt) {
+    return null;
+  }
+
+  checkPassiveAttempt();
+
+  const score = passiveAttempt.finish();
+
+  passiveAttempt = null;
+
+  return score;
+}
+
+function cancelPassiveAttempt() {
+  passiveAttempt?.invalidate();
+  passiveAttempt = null;
+}
+
+const snapshotCanvas = (CNN_TEST_MODE || CNN_MODE)
+  ? document.createElement('canvas')
+  : null;
+
+const snapshotCtx = snapshotCanvas?.getContext(
+  '2d',
+  { willReadFrequently: true }
+);
+
+let frameId = 0;
 
 const PANEL_INTERVAL_MS = 200;
 let lastPanelUpdate = 0;
@@ -113,7 +235,14 @@ async function main() {
   let detector;
   try {
 
-    const others = Promise.all([loadEmbedder(), loadPassiveModel()]);
+    const others = Promise.all([
+      loadEmbedder(),
+      CNN_MODE ? null : loadPassiveModel(),
+      CNN_MODE ? cnnController.load() : null,
+    ]);
+
+    // Observe loading errors immediately.
+    void others.catch(() => {});
     await startCamera(video);
     detector = await createFaceLandmarker(video);
     if (HAND_TEST_MODE) {
@@ -137,23 +266,147 @@ async function main() {
     activeRecorder,
     handRecorder,
     prepareHandDetector,
-    passiveScore: () => passiveScore.value,
-    passiveThreshold: () => passiveModel?.threshold ?? null,
-    qualityOk: () => lastReport?.ok === true,
+
+    passiveScore: () => {
+      if (!cameraIsFresh()) {
+        invalidateCameraEvidence();
+        return null;
+      }
+
+      if (lastReport?.ok !== true) {
+        return null;
+      }
+
+      return CNN_MODE
+        ? cnnController.value
+        : passiveScore.value;
+    },
+
+    passiveThreshold: () =>
+      CNN_MODE
+        ? CNN_THRESHOLD
+        : passiveModel?.threshold ?? null,
+
+    qualityOk: () =>
+      cameraIsFresh() &&
+      lastReport?.ok === true,
+
+    ...(CNN_MODE ? {
+      beginPassiveAttempt,
+      finishPassiveAttempt,
+      cancelPassiveAttempt,
+    } : {}),
+
     perfSnapshot: () => perf.snapshot(),
     evalLabels: setupEvalPanel(),
   });
+
+  console.info(
+    'Authentication passive model:',
+    CNN_MODE ? 'CNN' : 'LR'
+  );
   setupCollectPanel(collector);
   requestAnimationFrame(loop);
 }
 
 
-function loop() {
-  if (video.currentTime !== lastVideoTime) {
-    lastVideoTime = video.currentTime;
-    processFrame();
+const CAMERA_MAX_GAP_MS = 500;
+
+let lastCameraFrameAt = -Infinity;
+let cameraInterrupted = true;
+
+function invalidateCameraEvidence() {
+  if (!cameraInterrupted) {
+    cameraInterrupted = true;
+
+    passiveScore.clear();
+    cnnController?.invalidate();
+    passiveAttempt?.invalidate('camera_interrupted');
+
+    lastReport = null;
+
+    renderLiveness(
+      livenessText,
+      null,
+      CNN_MODE
+        ? CNN_THRESHOLD
+        : passiveModel?.threshold,
+      CNN_MODE
+        ? cnnController.ready
+        : Boolean(passiveModel)
+    );
   }
-  requestAnimationFrame(loop);
+}
+
+function cameraIsFresh() {
+  const age = performance.now() - lastCameraFrameAt;
+
+  const tracks = video.srcObject?.getVideoTracks?.() ?? [];
+
+  return (
+    !document.hidden &&
+    !video.paused &&
+    !video.ended &&
+    video.readyState >= 2 &&
+    tracks.some((track) =>
+      track.readyState === 'live' &&
+      track.enabled &&
+      !track.muted
+    ) &&
+    Number.isFinite(age) &&
+    age >= 0 &&
+    age <= CAMERA_MAX_GAP_MS &&
+    !cameraInterrupted
+  );
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    invalidateCameraEvidence();
+  }
+});
+
+function loop() {
+  try {
+    const tracks =
+      video.srcObject?.getVideoTracks?.() ?? [];
+
+    const available =
+      !document.hidden &&
+      !video.paused &&
+      !video.ended &&
+      video.readyState >= 2 &&
+      tracks.some((track) =>
+        track.readyState === 'live' &&
+        track.enabled &&
+        !track.muted
+      );
+
+    if (!available) {
+      invalidateCameraEvidence();
+    } else if (video.currentTime !== lastVideoTime) {
+      if (!cameraIsFresh()) {
+        invalidateCameraEvidence();
+      }
+
+      lastVideoTime = video.currentTime;
+      lastCameraFrameAt = performance.now();
+      cameraInterrupted = false;
+
+      processFrame();
+    } else if (!cameraIsFresh()) {
+      invalidateCameraEvidence();
+    }
+  } catch (error) {
+    invalidateCameraEvidence();
+
+    console.error(
+      'Camera frame processing failed:',
+      error
+    );
+  } finally {
+    requestAnimationFrame(loop);
+  }
 }
 
 
@@ -164,12 +417,41 @@ function processFrame() {
   const width = video.videoWidth;
   const height = video.videoHeight;
 
+  let frameSource = video;
+  let snapshotMs = 0;
+
+  if (CNN_TEST_MODE || CNN_MODE) {
+    if (width <= 0 || height <= 0) return;
+
+    const start = performance.now();
+
+    if (
+      snapshotCanvas.width !== width ||
+      snapshotCanvas.height !== height
+    ) {
+      snapshotCanvas.width = width;
+      snapshotCanvas.height = height;
+    }
+
+    snapshotCtx.drawImage(video, 0, 0);
+
+    snapshotMs = performance.now() - start;
+
+    frameSource = snapshotCanvas;
+    frameId++;
+  }
+
   // 1. Detection: find faces and their 478 landmarks.
-  const result = perf.time('detection', () => landmarker.detectForVideo(video, frameStart));
+  const result = perf.time('detection', () => landmarker.detectForVideo(frameSource, frameStart));
   const faces = result.faceLandmarks;
   const boxes = faces.map((landmarks) => faceBox(landmarks, width, height));
 
-  const measures = { faceCount: faces.length };
+  const measures = {
+    faceCount: faces.length,
+    bbox: faces.length === 1 ? boxes[0] : null,
+    frameWidth: width,
+    frameHeight: height,
+  };
   let features = null;
   if (faces.length === 1) {
     const landmarks = faces[0];
@@ -177,15 +459,23 @@ function processFrame() {
     measures.pose = headPose(result.facialTransformationMatrixes[0]);
 
     // 2. Alignment: level the eyes and crop the face to a fixed size.
-    perf.time('alignment', () => alignFace(video, eyeCenters(landmarks, width, height), alignedCtx));
+    perf.time('alignment', () => alignFace(frameSource, eyeCenters(landmarks, width, height), alignedCtx));
 
     // 3. Quality: brightness and sharpness of the aligned face.
     const imageData = alignedCtx.getImageData(0, 0, ALIGNED_SIZE, ALIGNED_SIZE);
     Object.assign(measures, perf.time('quality', () => measureImage(imageData)));
 
     // 4. Passive liveness: texture, frequency and colour features of the face.
-    features = perf.time('liveness', () => extractPassiveFeatures(imageData));
-    if (passiveModel) passiveScore.push(predictLiveness(passiveModel, features));
+    if (
+      !CNN_MODE ||
+      new URLSearchParams(location.search).has('collect')
+    ) {
+      features = perf.time(
+        'liveness',
+        () => extractPassiveFeatures(imageData)
+      );
+    }
+
 
     // Active liveness: mouth opening, recorded only during a reading challenge.
     activeRecorder.offerMouth(frameStart, mouthAspectRatio(landmarks, width, height));
@@ -198,8 +488,181 @@ function processFrame() {
   const report = checkQuality(measures);
   lastReport = report;
 
+  // Update passive evidence only from valid frames.
+  const rawPassive =
+    features && passiveModel
+      ? predictLiveness(passiveModel, features)
+      : null;
+
+  if (
+    report.ok &&
+    Number.isFinite(rawPassive) &&
+    rawPassive >= 0 &&
+    rawPassive <= 1
+  ) {
+    passiveScore.push(rawPassive);
+  } else {
+    passiveScore.clear();
+  }
+
+
+  if (new URLSearchParams(location.search).has('passivedebug')) {
+    observePassive({
+      model: passiveModel,
+      features,
+      raw: rawPassive,
+      rolling: passiveScore.value,
+      qualityOk: report.ok,
+
+      failedChecks: report.checks
+        .filter((check) => !check.ok)
+        .map((check) => ({
+          label: check.label,
+          value: check.value,
+        })),
+    });
+  }
+
+
+  // CNN evidence and recognition use the same source frame.
+  if (CNN_MODE) {
+    const captureJob = sampler.job;
+    const currentAttempt = passiveAttempt;
+
+    checkPassiveAttempt();
+    const capturedFrameId = frameId;
+
+    let alignedCopy = null;
+
+    if (
+      captureJob &&
+      report.ok &&
+      !captureJob.busy &&
+      !cnnController.busy &&
+      cnnController.ready
+    ) {
+      alignedCopy = document.createElement('canvas');
+      alignedCopy.width = alignedCtx.canvas.width;
+      alignedCopy.height = alignedCtx.canvas.height;
+
+      alignedCopy.getContext('2d').drawImage(
+        alignedCtx.canvas,
+        0,
+        0
+      );
+    }
+
+    void cnnController.offer(
+      snapshotCanvas,
+      faces.length === 1 ? boxes[0] : null,
+      report.ok,
+      capturedFrameId,
+      frameStart,
+      (prediction) => {
+        if (
+          currentAttempt &&
+          passiveAttempt === currentAttempt
+        ) {
+          const score =
+            Number.isFinite(prediction.rollingScore)
+              ? prediction.rollingScore
+              : null;
+
+          currentAttempt.observe({
+            generation: prediction.generation,
+            frameId: prediction.frameId,
+            score,
+            raw: prediction.rawScore,
+            rolling: prediction.rollingScore,
+            capturedAt: prediction.capturedAt,
+            phase: captureJob
+              ? 'capture'
+              : 'post_capture',
+          });
+        }
+        if (Number.isFinite(prediction.preprocessMs)) {
+          perf.record(
+            'cnnPreprocess',
+            prediction.preprocessMs
+          );
+        }
+
+        if (Number.isFinite(prediction.inferenceMs)) {
+          perf.record(
+            'cnnInference',
+            prediction.inferenceMs
+          );
+        }
+
+        if (
+          !alignedCopy ||
+          !captureJob ||
+          sampler.job !== captureJob ||
+          prediction.frameId !== capturedFrameId ||
+          prediction.generation !==
+            cnnController.evidence.generation ||
+          lastReport?.ok !== true ||
+          !Number.isFinite(prediction.rollingScore)
+        ) {
+          return;
+        }
+
+        const evidence = prediction.rollingScore;
+
+        void sampler.offer(
+          alignedCopy,
+          true,
+          evidence,
+          () => {
+            const now = performance.now();
+
+            const currentScore =
+              cnnController.evidence.read(now);
+
+            const age =
+              now - prediction.capturedAt;
+
+            return (
+              cnnController.ready &&
+              cameraIsFresh() &&
+              lastReport?.ok === true &&
+              prediction.generation ===
+                cnnController.evidence.generation &&
+              Number.isFinite(age) &&
+              age >= 0 &&
+              age <= cnnController.evidence.config.maxAgeMs &&
+              Number.isFinite(currentScore) &&
+              currentScore >= 0 &&
+              currentScore <= 1
+            );
+          }
+        );
+      }
+    );
+  }
+
+  // Experimental CNN comparison only.
+  if (CNN_TEST_MODE) {
+    void compareCnn(
+      snapshotCanvas,
+      faces.length === 1 ? boxes[0] : null,
+      report,
+      rawPassive,
+      passiveScore.value,
+      frameStart,
+      frameId,
+      snapshotMs
+    );
+  }
+
   // 5. Recognition: if Enroll or Verify is running, take an embedding from this frame.
-  sampler.offer(alignedCtx.canvas, report.ok);
+  if (!CNN_MODE) {
+    void sampler.offer(
+      alignedCtx.canvas,
+      report.ok,
+      passiveScore.value
+    );
+  }
   // Data collection mode (?collect): record this frame's features.
   if (features) collector.offer(features, report.ok);
 
@@ -343,7 +806,18 @@ function processFrame() {
     statusText.style.color = report.ok ? 'var(--ok)' : 'var(--bad)';
     renderChecks(checksList, report);
     renderPerf(perfTable, perf.snapshot(), engines);
-    renderLiveness(livenessText, passiveScore.value, passiveModel?.threshold, Boolean(passiveModel));
+    renderLiveness(
+      livenessText,
+      CNN_MODE
+        ? cnnController.value
+        : passiveScore.value,
+      CNN_MODE
+        ? CNN_THRESHOLD
+        : passiveModel?.threshold,
+      CNN_MODE
+        ? cnnController.ready
+        : Boolean(passiveModel)
+    );
   }
 }
 

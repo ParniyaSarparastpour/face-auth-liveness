@@ -1,4 +1,4 @@
-﻿# Third-Party Notices
+# Third-Party Notices
 
 The MIT license of this repository applies to the project's original source code. Third-party components remain subject to their respective licensing terms.
 
@@ -39,3 +39,34 @@ The hand landmark model is downloaded separately from its upstream source and is
 Refer to the corresponding upstream repositories and distributed license files for applicable licensing terms.
 
 All third-party software and pretrained models remain attributable to their respective authors and copyright holders.
+
+## CNN Passive Liveness Model
+
+- Architecture: MiniFASNet-V2-SE
+- Upstream project: face-antispoof-onnx
+- Release: v1.0.0
+- Original asset: best_model.onnx
+- Local file: client/public/models/minifasnet-v2-se.onnx
+- Size: 1,912,594 bytes
+
+### Source
+
+https://github.com/facenox/face-antispoof-onnx/releases/tag/v1.0.0
+
+### SHA-256
+
+AF2381B88F38769222ED93379E12444E2A50814575DE1C46170DE570C55A42B6
+
+The pretrained weights are excluded from Git.
+Model redistribution rights have not been independently verified.
+
+## ONNX Runtime
+
+- Browser runtime: ONNX Runtime Web
+- Python runtime: ONNX Runtime
+- Source: https://github.com/microsoft/onnxruntime
+
+## OpenCV
+
+- Used for CNN preprocessing reference tests.
+- Source: https://github.com/opencv/opencv

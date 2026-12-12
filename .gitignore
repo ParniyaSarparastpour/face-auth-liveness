@@ -193,3 +193,9 @@ client/public/face-api
 client/public/tfjs/
 # Downloaded hand landmark model
 client/public/models/hand_landmarker.task
+
+# Experimental ONNX runtime and model
+client/public/ort/
+client/public/models/minifasnet-v2-se.onnx
+
+client/public/cnn-parity-reference.json

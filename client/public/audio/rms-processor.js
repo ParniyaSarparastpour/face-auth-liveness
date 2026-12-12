@@ -9,11 +9,18 @@ class RmsProcessor extends AudioWorkletProcessor {
   process(inputs) {
     const channel = inputs[0][0]; 
     if (channel) {
-      for (const x of channel) {
+      for (let i = 0; i < channel.length; i++) {
+        const x = channel[i];
         this.sum += x * x;
         this.count++;
         if (this.count === this.size) {
-          this.port.postMessage({ time: currentTime, rms: Math.sqrt(this.sum / this.count) });
+          const endFrame = currentFrame + i + 1;
+          const centerFrame = endFrame - this.count / 2;
+
+          this.port.postMessage({
+            time: centerFrame / sampleRate,
+            rms: Math.sqrt(this.sum / this.count),
+          });
           this.sum = 0;
           this.count = 0;
         }

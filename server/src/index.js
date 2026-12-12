@@ -44,7 +44,7 @@ app.post('/api/enroll', (req, res) => {
     return fail(res, 400, 'invalid_request', 'Invalid embeddings.');
   }
   if (passiveScore === null) {
-    return fail(res, 400, 'model_missing', 'Liveness model not loaded; cannot enroll.');
+    return fail(res, 400, 'passive_unavailable', 'Valid liveness evidence is unavailable; cannot enroll.');
   }
   if (!isValidScore(passiveScore)) {
     return fail(res, 400, 'invalid_request', 'Invalid liveness score.');
