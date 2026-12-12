@@ -103,3 +103,28 @@ redistribution rights for every pretrained model asset.
 
 Public distribution requires separate verification
 of model licensing and applicable third-party notices.
+
+## Face Recognition Model
+
+- Package: @vladmandic/face-api@1.7.15
+- Declared package license: MIT
+- Asset: face_recognition_model.bin
+- Size: 6,444,032 bytes
+- Weights attributed to Davis King in upstream documentation.
+
+References:
+- https://github.com/vladmandic/face-api
+- https://github.com/vladmandic/face-api/blob/master/TUTORIAL.md
+- https://github.com/davisking/dlib
+
+## Distribution Status
+
+The original application source code is MIT-licensed.
+
+Package licenses, pretrained model licenses, and training
+dataset permissions must be considered separately.
+
+Public hosting of generated frontend assets and public
+repository visibility remain subject to model rights
+verification. Excluding weights from Git does not by
+itself establish redistribution permission.

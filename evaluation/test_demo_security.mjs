@@ -95,6 +95,16 @@ try {
       origin: 'https://example.com',
     }));
 
+  await check('Uppercase API origin blocked', 403,
+    request('/API/enroll', 'POST', {}, {
+      origin: 'https://example.com',
+    }));
+
+  await check('Mixed-case API origin blocked', 403,
+    request('/Api/enroll', 'POST', {}, {
+      origin: 'https://example.com',
+    }));
+
   await check('Invalid authorized request', 400,
     request('/api/challenge', 'POST', {}));
 
@@ -134,6 +144,9 @@ try {
   assert.equal(limited, true);
   passed++;
   console.log('PASS: Rate limiting enforced');
+
+  await check('Uppercase API rate limiting enforced', 429,
+    request('/API/users'));
 
   console.log(`All ${passed} demo security tests passed.`);
 } finally {

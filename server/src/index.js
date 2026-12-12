@@ -319,6 +319,6 @@ const host = DEMO_MODE
   ? (process.env.HOST ?? '127.0.0.1')
   : '127.0.0.1';
 
-app.listen(PORT, host, () => {
+export const server = app.listen(PORT, host, () => {
   console.log(`API server running at http://localhost:${PORT}`);
 });

@@ -6,6 +6,8 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES_modules-F7DF1E?logo=javascript&logoColor=black)
 ![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-Web-0071C5)
 ![License](https://img.shields.io/badge/License-MIT-blue)
+![Release](https://img.shields.io/badge/Release-v1.0.0-blue)
+![CI](https://github.com/ParniyaSarparastpour/face-auth-liveness/actions/workflows/ci.yml/badge.svg?branch=main)
 
 A bachelor's thesis research prototype by [Parniya Sarparastpour](https://github.com/ParniyaSarparastpour).
 
@@ -14,6 +16,13 @@ A bachelor's thesis research prototype by [Parniya Sarparastpour](https://github
 ## Overview
 
 Face matching alone cannot establish that a live person is present. This project investigates a browser-based authentication pipeline that combines 1:1 face verification with passive anti-spoofing and a randomized active challenge. Most computer vision processing runs in the browser; a lightweight Node.js backend manages templates, challenges, decisions and evaluation records.
+
+## Demo
+
+![Authentication workflow](docs/images/demo.gif)
+
+Local authentication workflow using the hand gesture challenge.
+The camera preview is masked for privacy.
 
 ## Key features
 
@@ -97,8 +106,9 @@ Local development checks included enrollment and verification with both passive 
 
 - 61 regression cases passed across five JavaScript test suites.
 - 11 additional synthetic unit tests passed for authentication metrics.
-- 10 protected demo security integration checks passed.
-- 82 automated checks in total.
+- 13 protected demo security integration checks passed.
+- 4 protected demo privacy integration checks passed.
+- 89 automated checks in total.
 - Fresh clone installation and browser runtime verified on Windows.
 - Protected demo production build and browser workflow verified locally.
 - The client production build completed locally.

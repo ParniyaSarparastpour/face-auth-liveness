@@ -54,7 +54,7 @@ protection, authorized deletion, and rate limiting.
 - Shared demo credentials do not provide individual authorization.
 - Authorized demo visitors can delete demo users.
 - Rate limiting is global and applies after authentication.
-- Disabling research logging has not been independently tested.
+- A synthetic rejected verification was processed without storing an attempt record. Accepted verification and local research logging require separate validation.
 - In-memory storage is not a guarantee of secure memory erasure.
 - Public deployment requires separate model licensing review.
 

@@ -60,6 +60,9 @@ jobs:
       - name: Test protected demo security
         run: node evaluation/test_demo_security.mjs
 
+      - name: Test demo privacy
+        run: node evaluation/test_demo_privacy.mjs
+
       - name: Build frontend
         working-directory: client
         run: npm run build
