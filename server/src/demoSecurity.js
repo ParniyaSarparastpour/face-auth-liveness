@@ -57,7 +57,7 @@ export function protectDemo(req, res, next) {
     return res.status(401).end();
   }
 
-  if (!req.path.startsWith('/api/')) {
+  if (!req.path.toLowerCase().startsWith('/api/')) {
     return next();
   }
 
