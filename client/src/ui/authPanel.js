@@ -12,7 +12,22 @@ const VERIFY_SAMPLES = 3;
 const USER_ID = /^[a-zA-Z0-9._-]{3,32}$/;
 
 
-const lowest = (scores) => (scores.includes(null) ? null : Math.min(...scores));
+const isValidPassiveScore = (score) =>
+  Number.isFinite(score) &&
+  score >= 0 &&
+  score <= 1;
+
+const lowest = (scores) => {
+  if (
+    !Array.isArray(scores) ||
+    scores.length === 0 ||
+    !scores.every(isValidPassiveScore)
+  ) {
+    return null;
+  }
+
+  return Math.min(...scores);
+};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 
@@ -23,6 +38,61 @@ export function setupAuthPanel(app) {
   const result = document.querySelector('#auth-result');
   const challengeBox = document.querySelector('#challenge');
   const pipeline = createPipeline(document.querySelector('#pipeline'));
+
+  function summarizeScores(scores) {
+    const valid = scores.filter(isValidPassiveScore);
+
+    return {
+      count: scores.length,
+      validCount: valid.length,
+      invalidCount: scores.length - valid.length,
+      belowThreshold: valid.filter(
+        (score) => score < 0.5
+      ).length,
+      min: valid.length
+        ? Math.min(...valid)
+        : null,
+      max: valid.length
+        ? Math.max(...valid)
+        : null,
+      mean: valid.length
+        ? valid.reduce((sum, score) =>
+            sum + score, 0) / valid.length
+        : null,
+    };
+  }
+
+  function finalizePassiveScores(scores) {
+    const hasAttempt =
+      typeof app.finishPassiveAttempt === 'function';
+
+    const attemptScore = hasAttempt
+      ? app.finishPassiveAttempt()
+      : null;
+
+    const finalScore = lowest(
+      hasAttempt
+        ? [...scores, attemptScore]
+        : scores
+    );
+
+    if (EVAL_MODE) {
+      console.info('PASSIVE_FINAL:', JSON.stringify({
+        capture: summarizeScores(
+          scores.slice(0, diagnosticCaptureCount)
+        ),
+        challenge: summarizeScores(
+          scores.slice(diagnosticCaptureCount)
+        ),
+        attemptScore,
+        finalScore,
+      }));
+    }
+
+    return finalScore;
+  }
+
+  let diagnosticCaptureCount = 0;
 
   const methodPicker =
     document.querySelector('#active-method');
@@ -77,6 +147,8 @@ export function setupAuthPanel(app) {
       const known = error.code && t(`err.${error.code}`) !== `err.${error.code}`;
       show(() => (known ? t(`err.${error.code}`) : error.message), 'bad');
     } finally {
+      app.cancelPassiveAttempt?.();
+
       buttons.forEach((b) => (b.disabled = false));
       methodPicker.disabled = false;
     }
@@ -86,7 +158,10 @@ export function setupAuthPanel(app) {
   const waitForGoodFrame = async () => {
     pipeline.set('quality', 'running');
     const deadline = performance.now() + 20000;
-    while (!app.qualityOk()) {
+    while (
+      !app.qualityOk() ||
+      !isValidPassiveScore(app.passiveScore())
+    ) {
       if (performance.now() > deadline) {
         pipeline.fail('quality');
         throw Object.assign(new Error('Timed out.'), { code: 'timeout' });
@@ -103,11 +178,19 @@ export function setupAuthPanel(app) {
     pipeline.set('passive', 'running');
     const scores = [];
     const embeddings = await app.sampler.collect(count, {
-      onProgress: (done, total) => {
+      onProgress: (done, total, evidence) => {
         show(() => t(messageKey, { done: localDigits(done), total: localDigits(total) }));
-        if (done > 0) scores.push(app.passiveScore());
+        if (done > 0) {
+          scores.push(
+            isValidPassiveScore(evidence)
+              ? evidence
+              : null
+          );
+        }
       },
     });
+    diagnosticCaptureCount = scores.length;
+
     return { embeddings, scores };
   };
 
@@ -195,7 +278,9 @@ export function setupAuthPanel(app) {
         }[r.active.reason] ?? 'reject.noSync');
 
     const reasonKey = {
-      passive: 'reject.passive',
+      passive: r.passiveScore === null
+        ? 'err.passive_unavailable'
+        : 'reject.passive',
       match: 'reject.match',
       active: activeReason,
     }[failedStage] ?? 'err.invalid_request';
@@ -254,6 +339,16 @@ document.querySelector('#enroll-btn').addEventListener(
 
     await waitForGoodFrame();
 
+    if (
+      app.beginPassiveAttempt &&
+      app.beginPassiveAttempt() !== true
+    ) {
+      throw Object.assign(
+        new Error('Passive evidence is not ready.'),
+        { code: 'passive_unavailable' }
+      );
+    }
+
     const { embeddings, scores } = await capture(
       ENROLL_SAMPLES,
       'msg.enrolling'
@@ -267,7 +362,7 @@ document.querySelector('#enroll-btn').addEventListener(
         userId,
         embeddings,
         true,
-        lowest(scores)
+        finalizePassiveScores(scores)
       );
     } catch (error) {
       pipeline.fail(
@@ -332,6 +427,16 @@ document.querySelector('#enroll-btn').addEventListener(
       }
 
       await waitForGoodFrame();
+
+    if (
+      app.beginPassiveAttempt &&
+      app.beginPassiveAttempt() !== true
+    ) {
+      throw Object.assign(
+        new Error('Passive evidence is not ready.'),
+        { code: 'passive_unavailable' }
+      );
+    }
 
       // Capture face embeddings and passive scores.
       const face = await capture(
@@ -469,7 +574,7 @@ document.querySelector('#enroll-btn').addEventListener(
           userId,
           face.embeddings,
           clientTimeMs,
-          lowest([
+          finalizePassiveScores([
             ...face.scores,
             ...reading.scores,
           ]),

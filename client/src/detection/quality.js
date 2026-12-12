@@ -1,3 +1,5 @@
+import { isValidFaceBox } from './bbox.js';
+
 export const THRESHOLDS = {
   minFaceRatio: 0.18,
   maxFaceRatio: 0.7,
@@ -49,8 +51,19 @@ export function checkQuality(m, t = THRESHOLDS) {
   const within = (v, limit) => v !== null && Math.abs(v) <= limit;
   const value = (v) => (oneFace ? v : null);
 
+  const bboxOk = oneFace && isValidFaceBox(
+    m.bbox,
+    m.frameWidth,
+    m.frameHeight
+  );
+
   const checks = [
     { label: 'Faces', value: m.faceCount, ok: oneFace },
+    {
+      label: 'BoundingBox',
+      value: oneFace ? bboxOk : null,
+      ok: bboxOk,
+    },
     { label: 'Size', value: value(m.faceRatio), ok: inRange(value(m.faceRatio), t.minFaceRatio, t.maxFaceRatio) },
     { label: 'Yaw', value: value(m.pose?.yaw), ok: within(value(m.pose?.yaw), t.maxYaw) },
     { label: 'Pitch', value: value(m.pose?.pitch), ok: within(value(m.pose?.pitch), t.maxPitch) },
@@ -70,6 +83,8 @@ function messageFor(m, checks, t) {
   switch (failed.label) {
     case 'Faces':
       return m.faceCount === 0 ? 'q.noFace' : 'q.manyFaces';
+    case 'BoundingBox':
+      return 'q.bbox';
     case 'Size':
       return failed.value < t.minFaceRatio ? 'q.closer' : 'q.back';
     case 'Yaw':

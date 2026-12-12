@@ -1,6 +1,15 @@
-import { cpSync, existsSync } from 'node:fs';
+﻿import { cpSync, existsSync } from 'node:fs';
 
 const assets = [
+
+  ...[
+    'ort-wasm-simd-threaded.mjs',
+    'ort-wasm-simd-threaded.wasm',
+  ].map((file) => ({
+    source: `node_modules/onnxruntime-web/dist/${file}`,
+    target: `public/ort/${file}`,
+  })),
+
 
 
   {

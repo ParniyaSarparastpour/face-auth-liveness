@@ -1,3 +1,5 @@
+﻿import { voiceDiagnostics } from './diagnostics.js';
+
 export class ActiveRecorder {
   constructor() {
     this.active = false;
@@ -35,6 +37,23 @@ export class ActiveRecorder {
     this.active = false;
     const bins = Math.floor((performance.now() - this.startTime) / stepMs);
     const times = Array.from({ length: bins }, (_, i) => this.startTime + (i + 0.5) * stepMs);
+    if (new URLSearchParams(location.search).has('eval')) {
+      const report = voiceDiagnostics({
+        mouth: this.mouth,
+        audio: this.audio,
+        startTime: this.startTime,
+        revealTime: this.revealTime,
+        stepMs,
+        bins,
+        faceLost: this.faceLost,
+      });
+
+      console.info(
+        'Voice diagnostics:',
+        JSON.stringify(report)
+      );
+    }
+
     return {
       stepMs,
       revealIndex: Math.round(((this.revealTime ?? this.startTime) - this.startTime) / stepMs),

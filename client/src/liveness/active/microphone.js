@@ -22,14 +22,26 @@ export async function startMicrophone(onRms) {
   await context.audioWorklet.addModule(`${BASE}audio/rms-processor.js`);
   const source = context.createMediaStreamSource(stream);
   const meter = new AudioWorkletNode(context, 'rms-processor');
-  meter.port.onmessage = ({ data }) => {
-
-    const ageMs = (context.currentTime - data.time) * 1000;
-    onRms(performance.now() - ageMs, data.rms);
-  };
-
   source.connect(meter).connect(context.destination);
-  if (context.state === 'suspended') await context.resume();
+
+  if (context.state === 'suspended') {
+    await context.resume();
+  }
+
+  const clockOffsetMs =
+    performance.now() - context.currentTime * 1000;
+
+  meter.port.onmessage = ({ data }) => {
+    const time = clockOffsetMs + data.time * 1000;
+
+    if (
+      Number.isFinite(time) &&
+      Number.isFinite(data.rms) &&
+      data.rms >= 0
+    ) {
+      onRms(time, data.rms);
+    }
+  };
 
   return {
     stop() {

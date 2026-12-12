@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.1.1",
-    "@vladmandic/face-api": "^1.7.15"
+    "@vladmandic/face-api": "^1.7.15",
+    "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
     "@tensorflow/tfjs-backend-wasm": "4.22.0",
