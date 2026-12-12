@@ -156,3 +156,23 @@ intended for public distribution.
 
 This project is an academic research prototype and is
 not intended for production authentication.
+
+## Face Landmarker upstream model references
+
+Provider: Google / MediaPipe.
+
+Official documentation:
+https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker
+
+Upstream model cards:
+
+- BlazeFace Short Range
+- MediaPipe Face Mesh V2
+- MediaPipe Blendshape V2
+
+The model cards are linked from the official documentation
+and are also available in the LiteRT community model repository:
+
+https://huggingface.co/litert-community/MediaPipe-FaceLandmarker
+
+License reference: Apache-2.0.
