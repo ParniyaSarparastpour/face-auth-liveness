@@ -108,7 +108,9 @@ export function isValidEvaluation(evaluation) {
     shortText(condition) &&
     ATTEMPT_TYPES.includes(attemptType) &&
     shortText(notes, 200) &&
+    timings !== null &&
     typeof timings === 'object' &&
+    !Array.isArray(timings) &&
     Object.keys(timings).length <= 20 &&
     Object.values(timings).every((v) => Number.isFinite(v) && v >= 0)
   );
