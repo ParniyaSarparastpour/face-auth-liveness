@@ -3,7 +3,9 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_PATH } from './config.js';
 
-mkdirSync(dirname(DB_PATH), { recursive: true });
+if (DB_PATH !== ':memory:') {
+  mkdirSync(dirname(DB_PATH), { recursive: true });
+}
 const db = new DatabaseSync(DB_PATH);
 
 

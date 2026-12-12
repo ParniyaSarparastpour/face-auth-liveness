@@ -1,4 +1,6 @@
 import express from 'express';
+import { fileURLToPath } from 'node:url';
+import { DEMO_MODE, protectDemo } from './demoSecurity.js';
 import {
   PORT, MATCH_THRESHOLD, LIVENESS_THRESHOLD, ENROLL_SAMPLES, VERIFY_SAMPLES, LIP_SYNC,
 } from './config.js';
@@ -25,6 +27,9 @@ import { decide } from './decision.js';
 
 
 const app = express();
+
+app.disable('x-powered-by');
+app.use(protectDemo);
 app.use(express.json({ limit: '100kb' }));
 
 
@@ -52,6 +57,14 @@ app.post('/api/enroll', (req, res) => {
   if (passiveScore < LIVENESS_THRESHOLD) {
     return fail(res, 403, 'attack_suspected', 'Presentation attack suspected; enrollment refused.');
   }
+  if (DEMO_MODE && getTemplate(userId)) {
+    return fail(res, 409, 'invalid_request', 'User already exists.');
+  }
+
+  if (DEMO_MODE && listUsers().length >= 20) {
+    return fail(res, 409, 'invalid_request', 'Demo capacity reached.');
+  }
+
   saveUser(userId, meanVector(embeddings), embeddings.length);
   res.status(201).json({ userId, samples: embeddings.length });
 });
@@ -238,7 +251,7 @@ app.post('/api/verify', (req, res) => {
     performance.now() - start;
 
   // Store the verification result.
-  logAttempt({
+  if (!DEMO_MODE) logAttempt({
     userId,
     distance,
     threshold: MATCH_THRESHOLD,
@@ -278,6 +291,7 @@ app.post('/api/verify', (req, res) => {
 });
 
 app.get('/api/users', (req, res) => {
+  if (DEMO_MODE) return res.sendStatus(403);
   res.json(listUsers());
 });
 
@@ -290,10 +304,21 @@ app.delete('/api/users/:userId', (req, res) => {
 });
 
 app.get('/api/attempts', (req, res) => {
+  if (DEMO_MODE) return res.sendStatus(403);
   res.json(listAttempts());
 });
 
 
-app.listen(PORT, '127.0.0.1', () => {
+if (DEMO_MODE) {
+  app.use(express.static(
+    fileURLToPath(new URL('../../client/dist/', import.meta.url))
+  ));
+}
+
+const host = DEMO_MODE
+  ? (process.env.HOST ?? '127.0.0.1')
+  : '127.0.0.1';
+
+app.listen(PORT, host, () => {
   console.log(`API server running at http://localhost:${PORT}`);
 });

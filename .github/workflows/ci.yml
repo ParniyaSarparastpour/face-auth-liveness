@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  javascript:
+    name: JavaScript checks and build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          git ls-files -z '*.js' '*.mjs' |
+            xargs -0 -r -n 1 node --check
+
+      - name: Test attempt evidence
+        run: node evaluation/test_attempt_evidence.mjs
+
+      - name: Test CNN evidence
+        run: node evaluation/test_cnn_evidence.mjs
+
+      - name: Test CNN controller
+        run: node evaluation/test_cnn_controller.mjs
+
+      - name: Test embedding sampler
+        run: node evaluation/test_sampler.mjs
+
+      - name: Test sampler evidence
+        run: node evaluation/test_sampler_evidence.mjs
+
+      - name: Test protected demo security
+        run: node evaluation/test_demo_security.mjs
+
+      - name: Build frontend
+        working-directory: client
+        run: npm run build
+
+  python:
+    name: Python metrics tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - name: Check Python syntax
+        run: python -m compileall -q evaluation
+
+      - name: Test authentication metrics
+        run: python evaluation/test_auth_metrics.py
