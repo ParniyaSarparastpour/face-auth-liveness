@@ -1,253 +1,260 @@
 # Face Auth Liveness
 
-> A web-based face verification system with passive and selectable active liveness detection.
+**Web-based face verification with passive and selectable active liveness detection.**
 
-**Status:** Research prototype — implemented, with experimental evaluation in progress.
+![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES_modules-F7DF1E?logo=javascript&logoColor=black)
+![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-Web-0071C5)
+![License](https://img.shields.io/badge/License-MIT-blue)
+
+A bachelor's thesis research prototype by [Parniya Sarparastpour](https://github.com/ParniyaSarparastpour).
+
+[Features](#key-features) · [Architecture](#system-architecture) · [Getting started](#getting-started) · [Evaluation](#evaluation) · [Limitations](#limitations)
 
 ## Overview
 
-Face verification systems can be vulnerable to presentation attacks, including printed photographs and images or videos displayed on electronic screens.
+Face matching alone cannot establish that a live person is present. This project investigates a browser-based authentication pipeline that combines 1:1 face verification with passive anti-spoofing and a randomized active challenge. Most computer vision processing runs in the browser; a lightweight Node.js backend manages templates, challenges, decisions and evaluation records.
 
-This bachelor's thesis project investigates a browser-based authentication approach that combines face verification with passive and active liveness detection.
+## Key features
 
-Most computer vision processing takes place in the browser. A lightweight backend manages enrollment templates, randomized challenges, face matching, authentication decisions, and evaluation records.
+- Real-time facial landmarks, face alignment and input quality assessment (face count, size, pose, brightness, sharpness and bounding box).
+- 128-dimensional face embeddings and server-side Euclidean distance matching.
+- **CNN passive liveness:** MiniFASNet-V2-SE with ONNX Runtime Web, selected as the default after preliminary development comparisons.
+- **Alternative passive model:** logistic regression using local binary patterns, frequency and color features.
+- Temporal aggregation, freshness checks and attempt-level invalidation for CNN evidence.
+- Two selectable active challenges, with single-use, time-limited server-generated challenges.
+- AND decision policy combining identity, passive liveness and the selected active method.
+- Persian and English interfaces, evaluation labels and performance measurements.
 
-## Features
+## System architecture
 
-- Real-time face detection and facial landmarks using MediaPipe Face Landmarker.
-- Input quality assessment, including face count, size, head pose, brightness, and sharpness.
-- Face alignment and 128-dimensional face embeddings.
-- Server-side 1:1 face verification using Euclidean distance.
-- CNN-based passive liveness detection using MiniFASNet and ONNX Runtime Web (default).
-- Alternative logistic regression classifier using texture, frequency, and color features.
-- Temporal aggregation and validation of CNN evidence.
-- Two selectable active liveness methods:
-  - **Voice and lip synchronization:** the user reads six randomly generated digits while mouth movement and audio energy are analyzed.
-  - **Hand gesture challenge:** the user displays a randomly requested number of fingers, from one to five, using one hand.
-- Single-use, time-limited, server-generated challenges.
-- Multi-layer authentication decision with score fusion.
-- Persian and English user interfaces.
-- Evaluation mode with attempt logging and performance measurements.
+```mermaid
+flowchart TD
+    subgraph Browser
+        C[Camera] --> Q[Face detection and quality checks]
+        Q --> E[Alignment and face embedding]
+        Q --> P[Passive liveness: CNN or LR]
+        Q --> A[Selected active challenge]
+        M[Microphone, voice only] --> A
+        E --> R[Verification request]
+        P --> R
+        A --> R
+    end
+    subgraph Server
+        H[Challenge generation] --> A
+        R --> V[Request and challenge validation]
+        V --> F[Face matching]
+        V --> L[Active liveness analysis]
+        V --> S[Passive score check]
+        D[(SQLite templates)] --> F
+        F --> J[AND decision]
+        L --> J
+        S --> J
+        J --> O[Accept or reject]
+        J --> T[(Evaluation records)]
+    end
+```
 
-## Active Liveness Methods
+The diagram shows verification. Enrollment stores a numerical face template on the backend. The server evaluates browser-generated evidence but cannot independently authenticate its origin.
 
-| Feature | Voice and lip synchronization | Hand gesture challenge |
+### Active liveness
+
+| | Voice and lip synchronization | Hand gesture |
 |---|---|---|
-| Challenge | Six random digits | Random number from 1 to 5 |
+| Challenge | Six random digits | Random number of fingers, 1–5 |
 | Input | Camera and microphone | Camera |
-| Analysis | Mouth aspect ratio, audio RMS, and cross-correlation | Hand landmarks, joint angles, and finger counting |
-| Temporal verification | Audio-visual synchronization | Stable finger count over time |
+| Analysis | Mouth aspect ratio, audio RMS, cross-correlation | Hand landmarks, joint angles, finger count |
+| Temporal check | Audio-visual synchronization | Stable requested count over time |
 
-The voice method analyzes audio-visual synchronization rather than recognizing the spoken digits.
+The voice method does not recognize or verify the spoken digits. Neither method establishes comprehensive replay resistance.
 
-The hand method checks whether the requested number of fingers is detected consistently during the response window.
+### Decision configuration
 
-## Architecture
+| Parameter | Default |
+|---|---:|
+| Face distance threshold | 0.40 |
+| Passive liveness threshold | 0.50 |
+| Voice correlation threshold | 0.30 |
+| Hand hold requirement | 1,000 ms |
+| Challenge lifetime | 20,000 ms |
 
-```text
-Browser
-  Webcam
-    -> Face detection
-    -> Face alignment and quality assessment
-    -> Passive liveness
-    -> Face embedding extraction
-    -> Selected active liveness challenge
-       |-- Voice and lip synchronization
-       |-- Hand gesture recognition
-    -> Verification request
+These are development settings, not independently validated security operating points. Active checks also have additional conditions.
 
-Server
-  Request validation
-    -> Challenge validation
-    -> Active liveness analysis
-    -> Face template matching
-    -> Score fusion
-    -> Accept / Reject
-    -> Evaluation logging
-```
+## Evaluation
 
-The default authentication policy requires face matching, passive liveness, and the selected active liveness method to pass.
+### Preliminary passive model comparison
 
-## Technology Stack
+| Model | Incorrect raw frame predictions | Paired valid frames |
+|---|---:|---:|
+| Logistic regression | 123 | 842 |
+| MiniFASNet-V2-SE | 3 | 842 |
 
-| Component | Technology |
+Both models were compared on the same valid frames from development recordings, including genuine faces, printed photographs and screen presentations. Consecutive frames are correlated; these are not independent authentication attempts or population-level accuracy estimates. One excessively close condition was excluded after inspecting results, which limits the comparison. The table describes raw frame predictions, not the final temporally aggregated authentication policy.
+
+Local development checks included enrollment and verification with both passive models, selected print and screen presentation trials, voice and hand challenges, and interruption scenarios. The results motivated the CNN default while retaining LR for comparison.
+
+### Software validation
+
+- 61 regression cases passed across five JavaScript test suites.
+- 11 additional synthetic unit tests passed for authentication metrics.
+- The client production build completed locally.
+
+These are local software checks, not a CI certification or an estimate of biometric accuracy. Evaluation utilities support APCER, BPCER, ACER, FAR, FRR, approximate EER and latency. Population-level FAR, FRR and EER have not been established.
+
+See the [evaluation protocol](docs/evaluation-protocol.md) for definitions, participation and limitations.
+
+## Technology stack
+
+| Layer | Technologies |
 |---|---|
-| Face detection | MediaPipe Face Landmarker |
-| Hand detection | MediaPipe Hand Landmarker |
-| Face embeddings | @vladmandic/face-api |
-| Neural network execution | TensorFlow.js |
-| Passive classification | CNN (default), Logistic Regression |
-| CNN runtime | ONNX Runtime Web |
-| Image features | LBP, frequency analysis, and color statistics |
-| Audio processing | Web Audio API and AudioWorklet |
-| Frontend | HTML, CSS, JavaScript, Vite |
-| Backend | Node.js, Express |
-| Database | SQLite |
-| Model training and evaluation | Python and scikit-learn |
-| Background computation | Web Workers |
+| Browser | JavaScript, HTML, CSS, Vite, Web Workers |
+| Vision | MediaPipe Face and Hand Landmarkers, @vladmandic/face-api, TensorFlow.js |
+| Passive liveness | MiniFASNet, ONNX Runtime Web, logistic regression |
+| Audio | Web Audio API, AudioWorklet |
+| Backend | Node.js, Express, SQLite |
+| Research utilities | Python, NumPy, scikit-learn, OpenCV, ONNX Runtime |
 
-## Project Structure
-
-```text
-client/
-  public/
-    models/          Pre-trained models and passive classifier
-  src/
-    camera/          Camera access
-    detection/       Face detection, alignment, and quality
-    recognition/     Face embedding extraction
-    liveness/
-      passive/       Passive liveness detection
-      active/        Voice and hand challenges
-    evaluation/      Performance and evaluation utilities
-    ui/              User interface
-server/
-  src/               API, matching, challenges, and database
-evaluation/          Model training and evaluation scripts
-```
-
-## Getting Started
+## Getting started
 
 ### Requirements
 
-- Node.js 24
-- npm
-- A compatible modern web browser
-- Webcam
-- Microphone for the voice-based method
+Node.js 24, npm, a modern browser, a webcam, and a microphone if using the voice challenge. Python is optional for offline evaluation. The instructions below use PowerShell on Windows. Repository access is required while the repository is private.
 
-### Installation
-
-Clone the repository and install the dependencies.
-
-```bash
-git clone https://github.com/ParniyaSarparastpour/face-auth-liveness.git
-cd face-auth-liveness
-```
-
-Install the backend dependencies:
-
-```bash
-cd server
-npm ci
-```
-
-Install the frontend dependencies:
-
-```bash
-cd ../client
-npm ci
-```
-
-### Download the hand landmark model
-
-Return to the repository root after installing the frontend dependencies:
+### 1. Install dependencies
 
 ```powershell
-cd ..
-Invoke-WebRequest -Uri "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" -OutFile "client/public/models/hand_landmarker.task"
+git clone https://github.com/ParniyaSarparastpour/face-auth-liveness.git
+cd face-auth-liveness
+npm --prefix server ci
+npm --prefix client ci
 ```
 
-The pretrained hand landmark model is downloaded separately from its upstream source.
+### 2. Obtain external model assets
 
-Expected SHA-256:
+From the repository root, download the hand landmark model and CNN weights from their upstream sources:
 
-`FBC2A30080C3C557093B5DDFC334698132EB341044CCEE322CCF8BCF3607CDE1`
+```powershell
+Invoke-WebRequest -Uri 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' -OutFile 'client/public/models/hand_landmarker.task'
+```
 
-#### Download the CNN model
+Download `best_model.onnx` from the [face-antispoof-onnx v1.0.0 release](https://github.com/facenox/face-antispoof-onnx/releases/tag/v1.0.0) and save it as `client/public/models/minifasnet-v2-se.onnx`.
 
-Download `best_model.onnx` from:
+Verify both downloads:
 
-https://github.com/facenox/face-antispoof-onnx/releases/tag/v1.0.0
+```powershell
+Get-FileHash client/public/models/hand_landmarker.task -Algorithm SHA256
+Get-FileHash client/public/models/minifasnet-v2-se.onnx -Algorithm SHA256
+```
 
-Save it as:
+| Asset | Expected SHA-256 |
+|---|---|
+| Hand landmark model | `FBC2A30080C3C557093B5DDFC334698132EB341044CCEE322CCF8BCF3607CDE1` |
+| CNN model | `AF2381B88F38769222ED93379E12444E2A50814575DE1C46170DE570C55A42B6` |
 
-`client/public/models/minifasnet-v2-se.onnx`
+These two weights are excluded from Git. Do not use a download if its hash differs. See [third-party notices](THIRD_PARTY_NOTICES.md) for provenance. Use `/?lr` explicitly if the CNN asset is unavailable; there is no automatic LR fallback.
 
-Verify its SHA-256 against THIRD_PARTY_NOTICES.md.
+### 3. Run locally
 
-The model weights are excluded from Git.
-Use `/?lr` to explicitly select LR when the CNN model is unavailable.
+Open two terminals from the repository root.
 
-## Run the Backend
+Backend:
 
-From the repository root:
-
-```bash
+```powershell
 cd server
 npm run dev
 ```
 
-The backend runs at `http://localhost:3000`.
+Frontend:
 
-### Run the Frontend
-
-Open a separate terminal:
-
-```bash
+```powershell
 cd client
 npm run dev
 ```
 
-Open the local URL displayed by Vite, normally `http://localhost:5173`.
+Open <http://localhost:5173>. Vite proxies local API requests to the backend at port 3000.
 
-### Usage
+### 4. Use the application
 
-1. Allow camera access.
-2. Enter a user ID.
-3. Accept the consent statement and enroll your face.
-4. Select an active liveness method.
-5. Press Verify and follow the challenge instructions.
+1. Allow camera access and enter a test user ID.
+2. Accept the consent statement and enroll your face.
+3. Choose voice or hand gesture verification.
+4. Press Verify and follow the challenge instructions.
 
-The voice method requires microphone access. The hand gesture method does not.
+Use only data you are authorized to process. This application is intended for controlled local research, not access control for real accounts.
 
-## Development and Evaluation Modes
+## Development and evaluation modes
 
-- `/` — CNN authentication (default).
-- `/?lr` — Alternative LR authentication.
-- `/?cnn` — Explicit CNN authentication.
-- `/?cnntest` — Frame-aligned LR and CNN comparison.
-- `/?lr&eval` — LR evaluation.
-- `/?collect` — Passive liveness feature collection.
-- `/?eval` — CNN evaluation labels and performance logging.
-- `/?handtest` — Hand landmark and finger-count debugging.
+| URL suffix | Purpose |
+|---|---|
+| `/` | CNN authentication (default) |
+| `/?lr` | LR authentication |
+| `/?cnn` | Explicit CNN authentication |
+| `/?eval` | CNN evaluation labels and logging |
+| `/?lr&eval` | LR evaluation labels and logging |
+| `/?cnntest` | Frame-aligned comparison; LR authentication path |
+| `/?collect` | Passive feature collection |
+| `/?handtest` | Hand landmark and finger-count debugging |
+| `/?passivedebug` | LR passive diagnostics |
 
-## Evaluation
+Build the client from the repository root:
 
-The evaluation investigates authentication outcomes, presentation attack detection, processing latency, and usability-related differences between the active liveness methods.
+```powershell
+npm --prefix client run build
+```
 
-Development tests are distinguished from independent experimental evaluation.
+Run the independent authentication metrics tests with Python:
 
-The CNN was selected as the default model based on preliminary frame-level development experiments. These results do not establish population-level biometric accuracy.
+```powershell
+python evaluation/test_auth_metrics.py
+```
 
-## Privacy
+For offline model training and evaluation, install `evaluation/requirements.txt` in a Python virtual environment. Private datasets and recorded features are not included.
 
-Camera frames are processed locally in the browser by the application.
+## Repository structure
 
-The backend stores numerical face templates and verification records. Voice-based verification records may include derived mouth movement and audio-energy signals. Hand-based verification records include summary challenge measurements.
+```text
+client/                 Browser application
+  public/               Model and runtime assets
+  src/detection/         Landmarks, geometry, alignment, quality
+  src/recognition/       Embeddings and sampling
+  src/liveness/          Passive and active methods
+  src/evaluation/        Labels and performance utilities
+  src/ui/                Interface and authentication flow
+server/src/             API, challenges, matching, decision, SQLite
+evaluation/             Offline research scripts and tests
+docs/                   Project documentation
+```
 
-Face templates and derived biometric information are treated as sensitive research data.
+## Documentation and references
 
-Raw participant images, audio recordings, local databases, and private evaluation data must not be committed to the repository.
+- [System architecture](docs/architecture.md)
+- [Algorithms and decision rules](docs/algorithms.md)
+
+- [Evaluation protocol](docs/evaluation-protocol.md)
+- [Authentication metrics utility](evaluation/auth_metrics.py)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [MediaPipe](https://github.com/google-ai-edge/mediapipe)
+- [Face API](https://github.com/vladmandic/face-api)
+- [MiniFASNet model integration source](https://github.com/facenox/face-antispoof-onnx)
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime)
+- [scikit-learn](https://scikit-learn.org/)
+
+## Privacy and data handling
+
+Camera frames are processed locally in the browser. The backend stores numerical face templates and verification records, which may include derived mouth movement and audio-energy signals or hand challenge summaries. These are sensitive research data, not anonymous simply because they are numerical.
+
+Participation in preliminary volunteer evaluation was voluntary, with verbal consent and no separate written consent forms collected. Raw participant images, recordings, biometric templates, extracted features, local databases and private logs must remain outside Git. Consent to research participation does not imply consent to public redistribution.
 
 ## Limitations
 
-- This system is a research prototype, not a production-ready security solution.
-- Liveness detection does not guarantee resistance to every presentation or replay attack.
-- Voice and lip synchronization can be affected by speaking style, environmental noise, and audio-visual timing.
-- Hand gesture recognition can be affected by hand orientation, occlusion, lighting, and landmark estimation errors.
-- The voice method does not verify the linguistic content of the spoken digits.
-- Browser-generated measurements are not independently authenticated by the server.
-- Performance and accuracy depend on the device and experimental conditions.
-
-## Author
-
-**Parniya Sarparastpour**
-
-Bachelor's thesis project · [GitHub](https://github.com/ParniyaSarparastpour)
+- Research prototype, not a production-ready security solution.
+- Limited participant diversity and independent attempts; correlated frame observations and exploratory calibration.
+- No verified resistance to all presentation attacks, replay attacks or manipulated client requests.
+- Voice synchronization is sensitive to speaking style, noise and audio-visual timing; spoken content is not verified.
+- Hand estimation is sensitive to occlusion, orientation, lighting and landmark quality.
+- Browser-generated evidence is not independently authenticated by the server.
+- Fresh-install reproducibility and model redistribution rights require verification before distribution.
 
 ## License
 
-The project's original source code is licensed under the MIT License. See [LICENSE](LICENSE).
-
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for model provenance and third-party attribution.
+Original project source code is licensed under the [MIT License](LICENSE). Third-party libraries and pretrained models remain subject to their own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
