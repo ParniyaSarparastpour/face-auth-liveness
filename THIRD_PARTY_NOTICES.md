@@ -70,3 +70,36 @@ Model redistribution rights have not been independently verified.
 
 - Used for CNN preprocessing reference tests.
 - Source: https://github.com/opencv/opencv
+
+## MediaPipe Face Landmarker
+
+- Provider: Google
+- Format: Float16
+- Model version: 1
+- Size: 3,758,596 bytes
+- Local file: client/public/models/face_landmarker.task
+
+### Source
+
+https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+
+### SHA-256
+
+64184E229B263107BC2B804C6625DB1341FF2BB731874B0BCC2FE6544E0BC9FF
+
+## Direct JavaScript Dependency Licenses
+
+| Package | Version | Declared license |
+|---|---|---|
+| @mediapipe/tasks-vision | 1.1.1 | Apache-2.0 |
+| @tensorflow/tfjs-backend-wasm | 4.22.0 | Apache-2.0 |
+| @vladmandic/face-api | 1.7.15 | MIT |
+| onnxruntime-web | 1.31.1 | MIT |
+| vite | 8.3.5 | MIT |
+| express | 5.2.1 | MIT |
+
+Package licenses do not independently establish
+redistribution rights for every pretrained model asset.
+
+Public distribution requires separate verification
+of model licensing and applicable third-party notices.
