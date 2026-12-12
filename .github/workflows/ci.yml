@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 
 on:
   push:
@@ -56,6 +56,9 @@ jobs:
 
       - name: Test sampler evidence
         run: node evaluation/test_sampler_evidence.mjs
+
+      - name: Test protected demo security
+        run: node evaluation/test_demo_security.mjs
 
       - name: Build frontend
         working-directory: client

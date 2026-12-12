@@ -1,5 +1,9 @@
-export const PORT = 3000;
-export const DB_PATH = 'data/face-auth.db';
+import { DEMO_MODE } from './demoSecurity.js';
+
+export const PORT = DEMO_MODE
+  ? Number(process.env.PORT ?? 3000)
+  : 3000;
+export const DB_PATH = DEMO_MODE ? ':memory:' : 'data/face-auth.db';
 
 
 export const MATCH_THRESHOLD = 0.4;

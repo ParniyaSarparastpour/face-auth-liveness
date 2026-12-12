@@ -227,6 +227,8 @@ docs/                   Project documentation
 
 ## Documentation and references
 
+- [Security and privacy](docs/security.md)
+
 - [System architecture](docs/architecture.md)
 - [Algorithms and decision rules](docs/algorithms.md)
 
