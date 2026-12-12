@@ -128,3 +128,31 @@ Public hosting of generated frontend assets and public
 repository visibility remain subject to model rights
 verification. Excluding weights from Git does not by
 itself establish redistribution permission.
+
+## Publication and license scope
+
+The MIT license applies to the original source code of this
+research project. Third-party components and pretrained
+models remain subject to their respective license terms.
+
+The bundled MediaPipe Face Landmarker model is attributed
+to Google and the MediaPipe project.
+
+Apache License 2.0 reference:
+https://www.apache.org/licenses/LICENSE-2.0
+
+A copy of the license is included in
+`licenses/Apache-2.0.txt`.
+
+The corresponding model is also available at:
+https://huggingface.co/litert-community/MediaPipe-FaceLandmarker
+
+The included license text does not independently establish
+redistribution rights for every component of the model bundle.
+
+Participant data, face embeddings, private evaluation
+datasets, and local authentication databases are not
+intended for public distribution.
+
+This project is an academic research prototype and is
+not intended for production authentication.
