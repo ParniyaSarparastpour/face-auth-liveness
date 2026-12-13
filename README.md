@@ -24,6 +24,32 @@ Face matching alone cannot establish that a live person is present. This project
 Local authentication workflow using the hand gesture challenge.
 The camera preview is masked for privacy.
 
+## Research portfolio
+
+This project was developed as an individual bachelor's
+thesis research project at Islamic Azad University,
+Science and Research Branch.
+
+The accompanying English-language research portfolio
+documents the methodology, system architecture,
+experimental findings, implementation decisions,
+and research limitations.
+
+| Document | Content |
+|---|---|
+| Research Summary | Research objectives and key findings |
+| Technical Research Report | Methodology, algorithms and system design |
+| Experimental Results | Quantitative evaluation and error analysis |
+| Research Poster | Visual overview of the research |
+| Reproducibility Guide | Installation, verification and evaluation procedures |
+| Supporting Evidence | Aggregated experimental data |
+
+**[View the complete research portfolio on Google Drive](https://drive.google.com/drive/folders/1wjR80jjEC6epUD8l24BFcG9ME0jgJTl3?usp=sharing)**
+
+This work is an undergraduate research prototype,
+not a peer-reviewed publication or a production-ready
+authentication system.
+
 ## Key features
 
 - Real-time facial landmarks, face alignment and input quality assessment (face count, size, pose, brightness, sharpness and bounding box).
