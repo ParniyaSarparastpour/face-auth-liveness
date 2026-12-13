@@ -11,7 +11,7 @@
 
 A bachelor's thesis research prototype by [Parniya Sarparastpour](https://github.com/ParniyaSarparastpour).
 
-[Features](#key-features) · [Architecture](#system-architecture) · [Getting started](#getting-started) · [Evaluation](#evaluation) · [Limitations](#limitations)
+[Research portfolio](#research-portfolio) · [Features](#key-features) · [Architecture](#system-architecture) · [Getting started](#getting-started) · [Evaluation](#evaluation) · [Limitations](#limitations)
 
 ## Overview
 
@@ -134,7 +134,7 @@ Local development checks included enrollment and verification with both passive 
 - 11 additional synthetic unit tests passed for authentication metrics.
 - 13 protected demo security integration checks passed.
 - 4 protected demo privacy integration checks passed.
-- 89 automated checks in total.
+- 89 automated checks in total on the updated main branch. The v1.0.0 release contained 82 checks.
 - Fresh clone installation and browser runtime verified on Windows.
 - Protected demo production build and browser workflow verified locally.
 - The client production build completed locally.
@@ -158,7 +158,7 @@ See the [evaluation protocol](docs/evaluation-protocol.md) for definitions, part
 
 ### Requirements
 
-Node.js 24, npm, a modern browser, a webcam, and a microphone if using the voice challenge. Python is optional for offline evaluation. The instructions below use PowerShell on Windows. Repository access is required while the repository is private.
+Node.js 24, npm, a modern browser, a webcam, and a microphone if using the voice challenge. Python is optional for offline evaluation. The instructions below use PowerShell on Windows.
 
 ### 1. Install dependencies
 
@@ -295,7 +295,7 @@ Participation in preliminary volunteer evaluation was voluntary, with verbal con
 - Voice synchronization is sensitive to speaking style, noise and audio-visual timing; spoken content is not verified.
 - Hand estimation is sensitive to occlusion, orientation, lighting and landmark quality.
 - Browser-generated evidence is not independently authenticated by the server.
-- Fresh-install reproducibility and model redistribution rights require verification before distribution.
+- Fresh installation was verified on Windows; cross-platform runtime reproducibility and third-party model redistribution rights require further verification.
 
 ## License
 
