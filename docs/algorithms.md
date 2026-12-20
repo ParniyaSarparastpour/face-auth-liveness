@@ -102,3 +102,17 @@ Both liveness methods are alternatives; only the selected active method is requi
 Face matching error rates and final authentication error rates are distinct. EER is approximated by a discrete distance-threshold sweep in `evaluation/auth_metrics.py`. Passive evaluation reports attack-specific APCER, BPCER and ACER using maximum attack-specific APCER. Frame-level observations from a recording are correlated and are not independent authentication attempts.
 
 The model comparison motivated the default CNN choice under the observed development conditions. It does not establish population-level performance. Synthetic tests validate software behavior and numerical calculations rather than biometric accuracy.
+
+## Scientific background
+
+The implemented algorithms are grounded in the research
+literature on facial representations, landmark estimation,
+texture-based anti-spoofing, deep learning, and audio-visual
+processing.
+
+The system adapts these concepts to browser-based biometric
+verification. Published alternative methods are distinguished
+from the models and algorithms actually implemented.
+
+See [scientific references](references.md) for the detailed
+mapping between research literature and implementation.

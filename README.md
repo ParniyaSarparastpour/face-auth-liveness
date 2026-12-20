@@ -17,6 +17,22 @@ A bachelor's thesis research prototype by [Parniya Sarparastpour](https://github
 
 Face matching alone cannot establish that a live person is present. This project investigates a browser-based authentication pipeline that combines 1:1 face verification with passive anti-spoofing and a randomized active challenge. Most computer vision processing runs in the browser; a lightweight Node.js backend manages templates, challenges, decisions and evaluation records.
 
+## Research-driven development
+
+The project follows a research-driven development approach,
+beginning with a preliminary review of the scientific
+literature on face recognition and liveness detection,
+followed by system design, implementation, experimental
+evaluation, and iterative refinement.
+
+The literature provides the theoretical foundation for
+the selected methods, while experimental observations
+inform subsequent engineering decisions.
+
+See the [scientific research references](docs/references.md)
+for the relationship between the literature and the
+implemented methods.
+
 ## Demo
 
 ![Authentication workflow](docs/images/demo.gif)
@@ -266,6 +282,10 @@ docs/                   Project documentation
 ```
 
 ## Documentation and references
+
+- [Scientific background and research references](docs/references.md)
+- [BibTeX bibliography](docs/references.bib)
+
 
 - [Security and privacy](docs/security.md)
 
