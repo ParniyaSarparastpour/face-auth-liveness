@@ -267,6 +267,10 @@ docs/                   Project documentation
 
 ## Documentation and references
 
+- [Scientific background and research references](docs/references.md)
+- [BibTeX bibliography](docs/references.bib)
+
+
 - [Security and privacy](docs/security.md)
 
 - [System architecture](docs/architecture.md)
