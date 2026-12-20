@@ -1,5 +1,26 @@
 # Research background and references
 
+## Research Foundation and Development Approach
+
+The project began with a preliminary literature review
+covering face recognition, facial landmark estimation,
+presentation attack detection, and audio-visual processing.
+
+This initial research established the theoretical foundation
+for the system design and selection of candidate methods.
+Development proceeded through system design, implementation,
+experimental evaluation, comparative analysis, and iterative
+refinement.
+
+The literature review was expanded throughout the research
+and documentation process to support the interpretation of
+experimental findings and identify limitations.
+
+The referenced studies provide scientific context rather
+than implying that every published architecture, pretrained
+model, or benchmark dataset was directly implemented or used.
+
+
 This document maps selected scholarly literature to the Face Auth Liveness undergraduate research prototype. It distinguishes methodological background from the actual implementation and from alternative methods. The mapping is a literature-based interpretation of the implemented system, not a claim that every cited publication was used during development or reproduced experimentally.
 
 ## Literature-to-implementation map
